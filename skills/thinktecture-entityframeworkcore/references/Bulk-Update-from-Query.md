@@ -140,6 +140,18 @@ await ctx.Set<Product>().BulkUpdateAsync(
 ```
 
 - Simple property access and `EF.Property<T>(...)` map to columns.
+- A comparison with `null` in the source query, in `filter` and in a value
+  expression follows the null semantics of EF Core and renders `IS NULL`. A
+  captured `null` is handled the same way. `UseRelationalNulls` is respected.
+  Two nullable columns (`e.Name == s.Name`) are equal when both are `NULL`, as
+  in C#, unless `UseRelationalNulls` is set. Key selectors: a single key never
+  matches when it is `NULL`; for a composite key, a part that is `NULL` on both
+  sides matches, unless `UseRelationalNulls` is set.
+- SQL Server: a collection parameter in the source query that EF Core sends as
+  one JSON parameter (more than about 2,100 elements,
+  `ParameterTranslationMode.Parameter`, `EF.Parameter(list)`) is not supported.
+  The executors bind parameters without the type mapping of EF Core, so it throws
+  `ArgumentException` ("No mapping exists from object type ...").
 - Every subtree without a lambda parameter (constants, captured variables, static
   members, `captured == null ? 0 : captured.Count`, `captured.Name.Trim()`) is
   evaluated once on the client as a whole (C# semantics) and rendered as a SQL
@@ -191,14 +203,9 @@ b => b.Set(e => e.EffectiveMessage, (e, f) => effectiveMessage)
   way; a required class complex property that is `null` on the entity writes NULL,
   and the database rejects it for NOT NULL columns.
 - A conditional (`?:`) or a null-coalescing (`??`) value can choose between
-  complex values (`(e, s) => boundary ?? s.OptionalBoundary`, `(e, s) => s.Count > 0 ? s.OptionalBoundary : e.OptionalBoundary`).
+  complex values (`(e, s) => boundary ?? s.OptionalBoundary`, `(e, s) => s.Count > 0 ? s.OptionalBoundary : e.OptionalBoundary`, `(e, s) => s.OptionalBoundary ?? e.OptionalBoundary`).
   When the condition uses only captured values, the selected branch is written.
   When the condition uses columns, every member column gets a `CASE` expression.
-  The left operand of `??` must be evaluated on the client (a captured variable).
-  A column as left operand (`s.OptionalBoundary ?? e.OptionalBoundary`) throws
-  `NotSupportedException` ("The null-coalescing operator (??) is supported for a
-  complex value only when its left operand is evaluated on the client, ...").
-  Use a conditional with a captured test, or update the rows in a separate statement.
   A member access on such an expression as the value of a single member
   (`(boundary ?? s.Boundary).Lower` for the target `e.Boundary.Lower`) is not supported and throws
   `InvalidOperationException` ("Could not translate value expression") when the
