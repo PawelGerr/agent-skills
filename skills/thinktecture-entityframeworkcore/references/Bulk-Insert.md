@@ -132,6 +132,12 @@ await ctx.BulkInsertAsync(products, new SqlServerBulkInsertOptions { TableNamePr
 - `Freeze = true` (PostgreSQL) is only safe for tables created/truncated in the
   same transaction — it bypasses MVCC visibility.
 - Owned entities are inserted too and counted in the returned row count.
+- Complex types (`ComplexProperty`, class or struct, nested allowed), also
+  nullable (optional) ones, are written like `SaveChanges`: a `null` value writes
+  NULL into every member column, and the discriminator column of
+  `HasDiscriminator()` gets the discriminator value (NULL for `null`). A required
+  class complex property that is `null` on the entity writes NULL, and the
+  database rejects it for NOT NULL columns.
 - The table override only changes the **target** table; column names are still
   resolved from the EF Core model, so the override target must have compatible
   columns.

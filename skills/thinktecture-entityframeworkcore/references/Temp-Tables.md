@@ -158,6 +158,12 @@ await using var temp = await ctx.BulkInsertIntoTempTableAsync(rows,
   type are flattened into one column per member, with the configured column names
   (EF Core default `Complex_Member`, or `HasColumnName`). `.Query` reads them back.
   On SQL Server and PostgreSQL a string member honors `UseCollation`.
+  The member columns of a nullable (optional) complex property are created as
+  NULL columns. A `null` value is inserted as NULL into every member column and
+  `.Query` reads it back as `null`. The discriminator column of
+  `HasDiscriminator()` gets the discriminator value (NULL for `null`). A required
+  class complex property that is `null` on the entity is inserted as NULL, and the
+  database rejects it for NOT NULL columns.
 
 - **Always `await using`** the returned reference/query — otherwise the temp
   table is not dropped, and (with `DropTableOnDispose = false`) name suffixes

@@ -145,6 +145,35 @@ await ctx.Set<Message>().BulkInsertAsync(
 - The value of a whole complex property is the source complex property, a
   captured variable or a `new` expression without a lambda parameter (e.g.
   `new BoundaryValueObject(7, 8)`), which is evaluated once on the client.
+- Nullable (optional) complex property, class or struct, as a whole: written
+  like `SaveChanges`. A `null` value writes NULL into every member column, a
+  non-null value writes the member values, and the discriminator column of
+  `HasDiscriminator()` gets the discriminator value of the complex type (NULL for
+  `null`). A source value (`.Map(t => t.OptionalBoundary, s => s.OptionalBoundary)`) copies the columns as they
+  are, without CASE, also a partially filled source row. A nullable source value
+  for a required target complex property is copied the same way, and the database
+  rejects a `NULL` source row for NOT NULL columns. A captured variable or
+  a `new` expression may be `null`. Nesting works in both directions (nullable
+  inside required, required inside nullable). EF Core requires at least one
+  required member or `HasDiscriminator()` for an optional complex type in table
+  columns. The entity-based `BulkInsertAsync` writes it the same
+  way; a required class complex property that is `null` on the entity writes NULL,
+  and the database rejects it for NOT NULL columns.
+- A conditional (`?:`) or a null-coalescing (`??`) value can choose between
+  complex values (`s => boundary ?? s.OptionalBoundary`, `s => s.Count > 0 ? s.OptionalBoundary : null`).
+  When the condition uses only captured values, the selected branch is written.
+  When the condition uses columns, every member column gets a `CASE` expression.
+  The left operand of `??` must be evaluated on the client (a captured variable).
+  A column as left operand (`s.OptionalBoundary ?? boundary`) throws
+  `NotSupportedException` ("The null-coalescing operator (??) is supported for a
+  complex value only when its left operand is evaluated on the client, ...").
+  Use a conditional with a captured test, or insert the rows in a separate statement.
+  A member access on such an expression as the value of a single member
+  (`(boundary ?? s.Boundary).Lower` for the target `e.Boundary.Lower`) is not supported and throws
+  `InvalidOperationException` ("Could not translate value expression") when the
+  captured branch is selected. Write the conditional per member
+  (`boundary == null ? s.Boundary.Lower : boundary.Lower`) or use the
+  whole complex property.
 - Members with a value converter work; a captured value is converted with the
   converter of the target column.
 - A whole complex property skips members whose value the database generates
@@ -156,11 +185,12 @@ await ctx.Set<Message>().BulkInsertAsync(
   `Map` entries exist.
 - `NotSupportedException`:
   - complex collection ("The complex collection '…' is not supported.");
-  - nullable complex property as a whole ("The nullable complex property '…'
-    cannot be set as a whole."); a member through a nullable complex property,
-    class or struct (`t => t.OptionalBoundary!.Upper`,
-    `t => t.Boundary.Value.Upper`), throws "The member '…' of '…' is a
-    nullable complex property.";
+  - a member through a nullable complex property, class or struct
+    (`t => t.OptionalBoundary!.Upper`, `t => t.OptionalPair!.Value.ReceivedAt`):
+    "The member '…' of '…' is a nullable complex property."; map the whole
+    nullable complex property instead. Reason: EF Core reads a row whose complex
+    property is NULL as `null` or reads the other required members as default
+    values, so the single written value would be lost without an error;
   - target selector through a member that is not a complex property, e.g. a
     navigation ("The member '…' is not a complex property of '…'");
   - target selector that is not a member chain on the lambda parameter, e.g.
@@ -174,8 +204,9 @@ await ctx.Set<Message>().BulkInsertAsync(
 - `InvalidOperationException` "The property '…' is not a mapped property on '…'."
   for an unmapped member; for a complex member it names the complex type.
 - `ArgumentException`:
-  - captured `null` as the value of a whole complex property, or any member access
-    on a captured `null`: "The member '…' of '…' cannot be read because the
+  - captured `null` as the value of a whole required complex property (also a
+    `null` captured `TimestampPair?` for a required struct complex property), or
+    any member access on a captured `null`: "The member '…' of '…' cannot be read because the
     captured value is null."; pass a non-null value or map the members one by one.
     `n.Value` on a `null` `int?` throws it as well. A null guard prevents it
     (`captured == null ? 0 : captured.Count`, `nullableInt.HasValue ? 1 : 2`),

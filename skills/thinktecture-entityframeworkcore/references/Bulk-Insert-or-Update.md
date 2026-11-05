@@ -180,6 +180,12 @@ supported, see the notes below), so `ForRootEntity` covers the table override.
   `ForRootEntityWithDefaultSchema` throws for it; use `ForRootEntity(tableName, schema)` there.
   No transaction is added by the library; atomicity is the responsibility of the caller's
   transaction.
+- Complex types (`ComplexProperty`, class or struct, nested allowed), also
+  nullable (optional) ones, are written like `SaveChanges`: a `null` value writes
+  NULL into every member column, and the discriminator column of
+  `HasDiscriminator()` gets the discriminator value (NULL for `null`). A required
+  class complex property that is `null` on the entity writes NULL, and the
+  database rejects it for NOT NULL columns.
 - **Owned entity types** (verified by tests per provider):
   - SQL Server / PostgreSQL: not supported for any owned kind (inlined, separate
     `OwnsOne`, `OwnsMany`). Throws `NotSupportedException` ("Temp tables don't support
