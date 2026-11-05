@@ -112,11 +112,13 @@ await ctx.Set<Product>().BulkInsertAsync(
   client value is `null` is rendered as the literal `NULL` instead of a parameter.
   Two nullable columns are equal when both are `NULL`, as in C#, unless
   `UseRelationalNulls` is set.
-- SQL Server: a collection parameter in the source query that EF Core sends as
-  one JSON parameter (more than about 2,100 elements,
-  `ParameterTranslationMode.Parameter`, `EF.Parameter(list)`) is not supported.
-  The executors bind parameters without the type mapping of EF Core, so it throws
-  `ArgumentException` ("No mapping exists from object type ...").
+- The parameters of the source query are bound with the type mappings of EF
+  Core. Therefore the source query can compare a property with a value converter
+  to a captured value. It can be a `FromSqlRaw` or `FromSqlInterpolated` query
+  with arguments. It can use a collection parameter in every translation mode,
+  including the JSON parameter that SQL Server uses for `EF.Parameter(list)`,
+  for `ParameterTranslationMode.Parameter` and for more than about 2,100
+  elements.
 - A value selector that is evaluated completely on the client (a constant, a
   captured variable, a static member such as a smart-enum value,
   `captured == null ? 0 : captured.Count`, a `new` expression) is bound as a SQL
