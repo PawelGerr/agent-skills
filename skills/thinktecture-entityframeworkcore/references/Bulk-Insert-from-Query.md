@@ -124,6 +124,8 @@ await ctx.Set<Product>().BulkInsertAsync(
   `captured == null ? 0 : captured.Count`, a `new` expression) is bound as a SQL
   parameter (`__insert_const_N`); a value converter of the target column is
   applied.
+- The same source column or expression can be mapped to several target columns;
+  every target column gets its own SELECT item.
 - A constant inside a larger expression is rendered as a SQL literal.
 - Every subtree without the lambda parameter (e.g.
   `captured == null ? 0 : captured.Count`, `captured.Name.Trim()`) is evaluated
