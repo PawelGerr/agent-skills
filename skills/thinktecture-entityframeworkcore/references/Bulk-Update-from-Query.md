@@ -53,7 +53,7 @@ Options (`SqlServerBulkUpdateFromQueryOptions` / `NpgsqlBulkUpdateFromQueryOptio
 
 | Property | Purpose |
 |----------|---------|
-| `IBulkOperationTableNameProvider TableNameProvider` | Override the target table (defaults to `IBulkOperationTableNameProvider.Default`, i.e. the model table). Called for the target entity type only. `ForRootEntity(tableName, schema)`, `ForRootEntityWithDefaultSchema(tableName)` (model schema) or `ForRootEntityWithDefaultName(schema)` (model table name); a `null` schema means the database default, not the model schema |
+| `IBulkOperationTableNameProvider TableNameProvider` | Override the target table (defaults to `IBulkOperationTableNameProvider.Default`, i.e. the model table). Called for the target entity type only. `ForRootEntity(tableName, schema)`, `ForRootEntityWithDefaultSchema(tableName)` (model schema) or `ForRootEntityWithDefaultName(schema)` (model table name); a `null` schema means the database default, not the model schema. Only the target table is redirected; a source query over the model table of the target keeps reading the model table, while the target parameter of the `filter` and of the value expressions refers to the override table |
 | `string? TableName` / `string? Schema` | `[Obsolete]`: a `null` part keeps the model value; setting them replaces `TableNameProvider`, setting `TableNameProvider` clears them; the last assignment wins. Replace `TableName = "X"` by `ForRootEntityWithDefaultSchema("X")`, `Schema = "s"` by `ForRootEntityWithDefaultName("s")` and both by `ForRootEntity("X", "s")` |
 
 ## Examples
