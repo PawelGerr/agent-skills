@@ -168,6 +168,11 @@ await ctx.Set<Product>().BulkUpdateAsync(
   a false condition), `.Set(e => e.Count, (e, f) => items.Where(i => i.Active).Count())`
   writes the count. A lambda that uses `e` or `f` (`items.Where(i => i.Id == f.Id)`)
   is not evaluated and fails with EF Core's "could not be translated".
+  An array (`int[]`, `Guid[]`, `string[]`) works the same way: `ids.Contains(f.Id)`
+  renders `IN (...)`; inside a captured lambda (`items.Where(i => ids.Contains(i.Id)).Count()`)
+  it is evaluated on the client. C# 14 binds the call to `MemoryExtensions.Contains`
+  and the library rewrites it to `Enumerable.Contains` (also `SequenceEqual`).
+  A comparer argument (`ids.Contains(f.Id, comparer)`) cannot be translated to SQL.
 - Arithmetic / method-call expressions are translated to SQL by EF Core.
 - The only SQL parameters of the `UPDATE` come from the source query.
 

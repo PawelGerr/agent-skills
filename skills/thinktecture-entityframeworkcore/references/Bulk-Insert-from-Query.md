@@ -143,6 +143,10 @@ await ctx.Set<Product>().BulkInsertAsync(
   renders `CASE WHEN ... IN (...)` (one element renders `=`, an empty collection
   renders a false condition). A lambda that uses `f` is not evaluated and
   fails with EF Core's "could not be translated".
+  An array (`int[]`, `Guid[]`, `string[]`) works the same way: `ids.Contains(f.Id) ? 1 : 0`
+  renders `CASE WHEN ... IN (...)`, `items.Where(i => ids.Contains(i.Id)).Count()` is bound
+  as `__insert_const_N`; C# 14 binds the call to `MemoryExtensions.Contains` and the library
+  rewrites it to `Enumerable.Contains`. A comparer argument cannot be translated to SQL.
 - Arithmetic / method-call expressions are translated to SQL by EF Core.
 
 ### Complex types (since 10.6.0)
