@@ -198,9 +198,10 @@ b => b.Set(e => e.EffectiveMessage, (e, f) => effectiveMessage)
 
 - A whole complex property expands into one `SET` assignment per member column,
   recursively for nested complex types.
-- The value of a whole complex property is the source complex property, a
-  captured variable or a `new` expression without a lambda parameter (e.g.
-  `new BoundaryValueObject(7, 8)`), which is evaluated once on the client.
+- The value of a whole complex property is the source complex property, or a
+  captured variable, a `new` expression or a captured collection with a lambda
+  (e.g. `new BoundaryValueObject(7, 8)`, `boundaries.FirstOrDefault(b => b.Upper == 5)`)
+  without the lambda parameter `e`/`f`, which is evaluated once on the client.
 - Nullable (optional) complex property, class or struct, as a whole: written
   like `SaveChanges`. A `null` value writes NULL into every member column, a
   non-null value writes the member values, and the discriminator column of
