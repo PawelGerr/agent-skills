@@ -158,8 +158,10 @@ await ctx.Set<Product>().BulkUpdateAsync(
   members, `captured == null ? 0 : captured.Count`, `captured.Name.Trim()`) is
   evaluated once on the client as a whole (C# semantics) and rendered as a SQL
   literal with the type mapping of the target column, so a value converter (e.g.
-  smart enums) is applied. Members EF Core translates server-side (`DateTime.Now`)
-  stay server-side. Any other client evaluation failure throws
+  smart enums) is applied, also for a client value inside a translated expression
+  (a branch of `f.Count > 15 ? Status.Published : Status.Draft`); a conditional
+  inside the source query gets no target converter. Members EF Core
+  translates server-side (`DateTime.Now`) stay server-side. Any other client evaluation failure throws
   `InvalidOperationException` ("The expression '…' cannot be evaluated on the
   client: …") with the original exception as inner exception.
 - A captured collection with a lambda is evaluated on the client as well:
