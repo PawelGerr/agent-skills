@@ -43,6 +43,10 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 `AddBulkOperationSupport`) already registers common primitives, so you often
 only need `ConfigureTempTableEntity<T>()` for your own row types.
 
+A value converter on the column
+(`modelBuilder.ConfigureTempTable<MyStruct>(b => b.Property(t => t.Column1).HasConversion<MyConverter>())`)
+is applied on insert and on read, like for entity properties.
+
 ## API
 
 ```csharp
