@@ -154,7 +154,7 @@ await ctx.Set<Product>().BulkUpdateAsync(
   including the JSON parameter that SQL Server uses for `EF.Parameter(list)`,
   for `ParameterTranslationMode.Parameter` and for more than about 2,100
   elements.
-- Every subtree without a lambda parameter (constants, captured variables, static
+- Every subtree that does not use the lambda parameters `e`/`f` (constants, captured variables, static
   members, `captured == null ? 0 : captured.Count`, `captured.Name.Trim()`) is
   evaluated once on the client as a whole (C# semantics) and rendered as a SQL
   literal with the type mapping of the target column, so a value converter (e.g.
@@ -162,6 +162,12 @@ await ctx.Set<Product>().BulkUpdateAsync(
   stay server-side. Any other client evaluation failure throws
   `InvalidOperationException` ("The expression '…' cannot be evaluated on the
   client: …") with the original exception as inner exception.
+- A captured collection with a lambda is evaluated on the client as well:
+  `filter: (e, f) => items.Select(i => i.Id).Contains(f.Id)` renders
+  `IN (...)` with literals (one element renders `=`, an empty collection renders
+  a false condition), `.Set(e => e.Count, (e, f) => items.Where(i => i.Active).Count())`
+  writes the count. A lambda that uses `e` or `f` (`items.Where(i => i.Id == f.Id)`)
+  is not evaluated and fails with EF Core's "could not be translated".
 - Arithmetic / method-call expressions are translated to SQL by EF Core.
 - The only SQL parameters of the `UPDATE` come from the source query.
 

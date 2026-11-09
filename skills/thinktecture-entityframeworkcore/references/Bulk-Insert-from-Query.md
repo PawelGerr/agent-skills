@@ -127,7 +127,7 @@ await ctx.Set<Product>().BulkInsertAsync(
 - The same source column or expression can be mapped to several target columns;
   every target column gets its own SELECT item.
 - A constant inside a larger expression is rendered as a SQL literal.
-- Every subtree without the lambda parameter (e.g.
+- Every subtree that does not use the lambda parameter `f` (e.g.
   `captured == null ? 0 : captured.Count`, `captured.Name.Trim()`) is evaluated
   once on the client as a whole (C# semantics). Members EF Core translates
   server-side (`DateTime.Now`) stay server-side. A conditional, `&&` or `||`
@@ -137,6 +137,12 @@ await ctx.Set<Product>().BulkInsertAsync(
   selector throws `InvalidOperationException`). Any other client evaluation
   failure throws `InvalidOperationException` ("The expression '…' cannot be
   evaluated on the client: …") with the original exception as inner exception.
+- A captured collection with a lambda is evaluated on the client as well:
+  `.Map(e => e.Count, f => items.Where(i => i.Active).Count())` is bound as
+  `__insert_const_N`; `.Map(e => e.Count, f => items.Select(i => i.Id).Contains(f.Id) ? 1 : 0)`
+  renders `CASE WHEN ... IN (...)` (one element renders `=`, an empty collection
+  renders a false condition). A lambda that uses `f` is not evaluated and
+  fails with EF Core's "could not be translated".
 - Arithmetic / method-call expressions are translated to SQL by EF Core.
 
 ### Complex types (since 10.6.0)
