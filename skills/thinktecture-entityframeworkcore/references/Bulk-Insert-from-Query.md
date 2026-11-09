@@ -126,7 +126,7 @@ await ctx.Set<Product>().BulkInsertAsync(
   applied.
 - The same source column or expression can be mapped to several target columns;
   every target column gets its own SELECT item.
-- A `Distinct()` source is wrapped in a subquery (`FROM (SELECT DISTINCT ...) AS t`),
+- A `Distinct()` source is wrapped in a subquery (`FROM (SELECT DISTINCT ...) AS t0`),
   so it keeps its row set.
 - A constant inside a larger expression is rendered as a SQL literal with the
   type mapping of the target column, so a value converter is applied (e.g. the
