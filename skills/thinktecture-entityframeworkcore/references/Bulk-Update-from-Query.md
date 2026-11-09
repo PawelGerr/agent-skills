@@ -175,6 +175,10 @@ await ctx.Set<Product>().BulkUpdateAsync(
   it is evaluated on the client. C# 14 binds the call to `MemoryExtensions.Contains`
   and the library rewrites it to `Enumerable.Contains` (also `SequenceEqual`).
   A comparer argument (`ids.Contains(f.Id, comparer)`) cannot be translated to SQL.
+  A `null` element (`int?[] { 7, null }`) renders `IN (...) OR ... IS NULL` (only
+  `IN (...)` with `UseRelationalNulls`); a `null` collection renders a false
+  condition (no row); a `null` collection in a client-evaluated subtree
+  (`ids!.Contains(5)`) throws `InvalidOperationException`.
 - Arithmetic / method-call expressions are translated to SQL by EF Core.
 - The only SQL parameters of the `UPDATE` come from the source query.
 

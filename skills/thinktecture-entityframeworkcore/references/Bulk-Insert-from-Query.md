@@ -152,6 +152,10 @@ await ctx.Set<Product>().BulkInsertAsync(
   renders `CASE WHEN ... IN (...)`, `items.Where(i => ids.Contains(i.Id)).Count()` is bound
   as `__insert_const_N`; C# 14 binds the call to `MemoryExtensions.Contains` and the library
   rewrites it to `Enumerable.Contains`. A comparer argument cannot be translated to SQL.
+  A `null` element (`int?[] { 7, null }`) renders `IN (...) OR ... IS NULL` (only
+  `IN (...)` with `UseRelationalNulls`); a `null` collection renders a false
+  condition (the `else` branch); a `null` collection in a client-evaluated subtree
+  (`ids!.Contains(5)`) throws `InvalidOperationException`.
 - Arithmetic / method-call expressions are translated to SQL by EF Core.
 
 ### Complex types (since 10.6.0)
