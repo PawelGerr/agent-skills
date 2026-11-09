@@ -138,8 +138,10 @@ await ctx.Set<Product>().BulkInsertAsync(
   server-side (`DateTime.Now`) stay server-side. A conditional, `&&` or `||`
   whose test or left operand has no lambda parameter is decided on the client,
   and only the selected part is translated. `EF.Functions` methods are always
-  translated to SQL; a captured `IQueryable` is never executed (the value
-  selector throws `InvalidOperationException`). Any other client evaluation
+  translated to SQL; a query captured with the static type `IQueryable` is
+  never executed (the value selector throws `InvalidOperationException`), but
+  a query captured as `IEnumerable<T>` runs synchronously during translation,
+  without the cancellation token, as a snapshot. Any other client evaluation
   failure throws `InvalidOperationException` ("The expression '…' cannot be
   evaluated on the client: …") with the original exception as inner exception.
 - A captured collection with a lambda is evaluated on the client as well:
@@ -178,8 +180,10 @@ await ctx.Set<Message>().BulkInsertAsync(
   nested complex types.
 - The value of a whole complex property is the source complex property, or a
   captured variable, a `new` expression or a captured collection with a lambda
-  (e.g. `new BoundaryValueObject(7, 8)`, `boundaries.FirstOrDefault(b => b.Upper == 5)`)
-  without the lambda parameter `f`, which is evaluated once on the client.
+  (e.g. `new BoundaryValueObject(7, 8)`,
+  `boundaries.FirstOrDefault(b => b.Upper == 5)`) without the lambda parameter
+  `f`. Such a value is evaluated on the client once per member column, so the
+  expression must return the same value on every call.
 - Nullable (optional) complex property, class or struct, as a whole: written
   like `SaveChanges`. A `null` value writes NULL into every member column, a
   non-null value writes the member values, and the discriminator column of

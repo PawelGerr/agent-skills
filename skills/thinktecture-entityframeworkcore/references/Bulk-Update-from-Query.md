@@ -206,8 +206,10 @@ b => b.Set(e => e.EffectiveMessage, (e, f) => effectiveMessage)
   recursively for nested complex types.
 - The value of a whole complex property is the source complex property, or a
   captured variable, a `new` expression or a captured collection with a lambda
-  (e.g. `new BoundaryValueObject(7, 8)`, `boundaries.FirstOrDefault(b => b.Upper == 5)`)
-  without the lambda parameter `e`/`f`, which is evaluated once on the client.
+  (e.g. `new BoundaryValueObject(7, 8)`,
+  `boundaries.FirstOrDefault(b => b.Upper == 5)`) without the lambda parameter
+  `e`/`f`. Such a value is evaluated on the client once per member column, so the
+  expression must return the same value on every call.
 - Nullable (optional) complex property, class or struct, as a whole: written
   like `SaveChanges`. A `null` value writes NULL into every member column, a
   non-null value writes the member values, and the discriminator column of
@@ -272,8 +274,10 @@ b => b.Set(e => e.EffectiveMessage, (e, f) => effectiveMessage)
     (`captured == null || e.Name == captured.Name` updates all rows for a `null`
     `captured`), because a conditional, `&&` or `||` whose test or left operand
     has no lambda parameter is decided on the client. `EF.Functions` methods are
-    always translated to SQL; a captured `IQueryable` is never executed (the value
-    selector throws `InvalidOperationException`).
+    always translated to SQL; a query captured with the static type `IQueryable`
+    is never executed (the value selector throws `InvalidOperationException`),
+    but a query captured as `IEnumerable<T>` runs synchronously during
+    translation, without the cancellation token, as a snapshot.
   - same target column set twice, also a whole complex property plus one of its
     members ("The target column '…' is set more than once."), on all providers.
 - Nested complex types need settable or `init` members, because EF Core cannot
