@@ -21,7 +21,7 @@ features missing from EF Core itself: **bulk operations**, **temp tables**,
 This skill teaches you (the AI agent) how to **consume** these packages in an
 application. It is Markdown guidance only — there is no code to run.
 
-> The library targets **EF Core 10** and **.NET 10**. All public extension
+> The library targets **EF Core 11** and **.NET 11**. All public extension
 > methods live in the root `Thinktecture` namespace, so a single
 > `using Thinktecture;` unlocks the entire API surface.
 
@@ -37,13 +37,6 @@ Install **one** provider package. Each one transitively pulls in the shared
 | SQL Server | `Thinktecture.EntityFrameworkCore.SqlServer` | `…BulkOperations` → `…Relational` + `Microsoft.EntityFrameworkCore.SqlServer` |
 | PostgreSQL | `Thinktecture.EntityFrameworkCore.PostgreSQL` | `…BulkOperations` → `…Relational` + `Npgsql.EntityFrameworkCore.PostgreSQL` |
 | SQLite | `Thinktecture.EntityFrameworkCore.Sqlite` | `…Sqlite.Core` → `…BulkOperations` → `…Relational` + `Microsoft.EntityFrameworkCore.Sqlite` |
-
-Test helpers live in separate `*.Testing` packages
-(`Thinktecture.EntityFrameworkCore.SqlServer.Testing`, `…Sqlite.Testing`).
-
-> The `*.Testing` packages are de-emphasized — some of their APIs are marked
-> obsolete (in favour of `ITestIsolationOptions`-based overloads). For new
-> projects prefer your own test-context setup (e.g. Testcontainers).
 
 ---
 
@@ -234,6 +227,7 @@ FK-referenced table; on **SQLite** it falls back to `DELETE FROM`.
 | Query-based `Set`/`Map` value or `filter` with `ids.Contains(f.Id, comparer)` (a comparer argument together with a column) | `InvalidOperationException` ("Could not translate filter expression" / "Could not translate value expression") | Drop the comparer: `ids.Contains(f.Id)` renders `IN (...)`. A comparer works only in a subtree without `e`/`f`, which is evaluated on the client (`ids.Contains(3, comparer)`) (→ references/Bulk-Update-from-Query.md, references/Bulk-Insert-from-Query.md) |
 | Lambda over a captured collection that uses the lambda parameter `e`/`f` (e.g. `items.Where(i => i.Id == f.Id).Any()`) | EF Core `InvalidOperationException` ("... could not be translated ...") | Keep `e`/`f` outside the lambda (`items.Select(i => i.Id).Contains(f.Id)` renders `IN (...)`), or join a temp table / use a collection parameter in the source query (→ references/Bulk-Update-from-Query.md, references/Bulk-Insert-from-Query.md, references/Temp-Tables.md) |
 | Truncating an FK-referenced table | `TRUNCATE` fails (SQL Server) | Remove/disable the FK, or use PostgreSQL `cascade: true`; SQLite uses `DELETE FROM` and is unaffected |
+| `IfNotExists()`/`IfExists()` on `CreateIndex`/`DropIndex` of a SQL Server full-text index | `NotSupportedException` during SQL generation | Omit the check for full-text indexes; a full-text index cannot be found by its name (→ references/Migrations.md) |
 
 ---
 

@@ -117,6 +117,9 @@ There is **no PostgreSQL equivalent** of this helper.
 - **Check direction matters**: `IfNotExists()` is only valid on create
   operations and `IfExists()` only on drop operations. Using the wrong one
   throws an `InvalidOperationException` during SQL generation.
+- **No check for a full-text index (SQL Server)**: `CreateIndex(...).IfNotExists()`
+  and `DropIndex(...).IfExists()` throw a `NotSupportedException` for a
+  full-text index, because a full-text index cannot be found by its name.
 - `IsClustered` is **SQL Server only**; `AsIdentityColumn`, `IncludeColumns`,
   and `IfNotExists` / `IfExists` work on **both** SQL Server and PostgreSQL.
 - The Thinktecture generators derive from the provider's built-in generator

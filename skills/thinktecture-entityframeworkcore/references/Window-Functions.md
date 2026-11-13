@@ -129,4 +129,3 @@ var pgBuckets = await ctx.Products
 - `RowNumber` is `long`; `NTile` is `long` on SQL Server but `int` on
   PostgreSQL/SQLite — match your DTO property type accordingly.
 - On SQL Server, `NTile` and ordered aggregates **require** an `OrderBy` clause.
-- `AddRowNumberSupport()` is obsolete — use `AddWindowFunctionsSupport()`.

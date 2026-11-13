@@ -114,7 +114,7 @@ await ctx.Set<Product>().BulkInsertAsync(
   `UseRelationalNulls` is set.
 - The parameters of the source query are bound with the type mappings of EF
   Core. Therefore the source query can compare a property with a value converter
-  to a captured value. It can be a `FromSqlRaw` or `FromSqlInterpolated` query
+  to a captured value. It can be a `FromSqlRaw` or `FromSql` query
   with arguments. It can use a collection parameter in every translation mode,
   including the JSON parameter that SQL Server uses for `EF.Parameter(list)`,
   for `ParameterTranslationMode.Parameter` and for more than about 2,100
