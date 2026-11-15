@@ -3,7 +3,7 @@ name: thinktecture-runtime-extensions
 description: >-
   Design and implement domain types with Thinktecture.Runtime.Extensions — Smart Enums
   ([SmartEnum<TKey>] / [SmartEnum]), Value Objects ([ValueObject<TKey>] / [ComplexValueObject]),
-  Discriminated Unions ([Union<T1,T2,…>] / [AdHocUnion] / [Union]), and Object Factories
+  Discriminated Unions ([Union<T1,T2,…>] / [AdHocUnion] / [RegularUnion]), and Object Factories
   ([ObjectFactory<T>]). Use both to pick the right building block AND to implement it: validation via
   ValidateFactoryArguments / CreateCore / ValidateCore, Switch/Map, factory methods
   (FactoryMethodGeneration), equality comparers (KeyMemberEqualityComparer), generic types via
@@ -31,7 +31,7 @@ rules shared across all of them, then **load the matching reference file for the
 |------------------------------------------------------------------------|----------------------------------------------------|--------------------------------------|
 | A type-safe enum that carries data/behavior, optional underlying key   | `[SmartEnum<TKey>]` / `[SmartEnum]`                | `references/smart-enums.md`          |
 | A single-value or multi-property immutable domain primitive            | `[ValueObject<TKey>]` / `[ComplexValueObject]`     | `references/value-objects.md`        |
-| A "one of N types" value (ad-hoc) or a closed inheritance hierarchy    | `[Union<T1,T2,…>]` / `[AdHocUnion(…)]` / `[Union]`  | `references/discriminated-unions.md` |
+| A "one of N types" value (ad-hoc) or a closed inheritance hierarchy    | `[Union<T1,T2,…>]` / `[AdHocUnion(…)]` / `[RegularUnion]`  | `references/discriminated-unions.md` |
 | Custom conversion to/from an arbitrary `T` — incl. on **plain classes**  | `[ObjectFactory<T>]`                              | `references/object-factories.md`     |
 
 **Cross-cutting** references apply across families — load them in addition to the family file:
@@ -129,3 +129,7 @@ or settings), consult the migration guides rather than guessing — the most rec
 https://github.com/PawelGerr/Thinktecture.Runtime.Extensions/wiki/Migration-from-v9-to-v10 (earlier:
 v6→v7, v7→v8, v8→v9). They list renamed/removed settings and behavioral changes that this skill's
 "current state" guidance does not call out.
+
+Version rule for regular unions: `[RegularUnion]` exists since 10.7.0. Check the referenced package
+version before you write the attribute. From 10.7.0 use `[RegularUnion]` in new code. The
+non-generic `[Union]` stays supported and generates the same code. Below 10.7.0 use `[Union]`.

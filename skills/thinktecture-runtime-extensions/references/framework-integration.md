@@ -193,7 +193,7 @@ Log.Logger = new LoggerConfiguration()
 | Ad-hoc Union | Current `Value` (recurses through nested Thinktecture types) |
 | Keyless Smart Enum | Serilog default (not handled) |
 | Complex Value Object | Serilog default (not handled) |
-| Regular Union (`[Union]`) | Serilog default (not handled) |
+| Regular Union (`[RegularUnion]`) | Serilog default (not handled) |
 
 Object factories are **always ignored** for logging — the key is used regardless of any `[ObjectFactory<T>]` attribute.
 

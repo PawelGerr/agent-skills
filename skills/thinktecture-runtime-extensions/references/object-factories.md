@@ -8,7 +8,7 @@ implement a static `Validate`) and, when used for writing, `IConvertible<T>` (yo
 ## The headline capability: it works on plain classes
 
 `[ObjectFactory<T>]` is **not limited to the library's generated types**. Put it on an ordinary
-`partial class` (no `[SmartEnum]`/`[ValueObject]`/`[Union]`) and you get parsing, model binding,
+`partial class` (no `[SmartEnum]`/`[ValueObject]`/`[RegularUnion]`) and you get parsing, model binding,
 serialization, and EF Core persistence for a type the generator otherwise knows nothing about. The
 only requirement is `partial` plus the `Validate`/`ToValue` methods.
 

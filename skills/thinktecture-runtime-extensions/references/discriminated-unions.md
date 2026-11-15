@@ -9,7 +9,7 @@ Two flavors — choose first:
 - **Ad-hoc** `[Union<T1,T2>]` / `[AdHocUnion(typeof(T1),typeof(T2))]` — combine *unrelated existing*
   types (`string`, `int`, `List<ValidationError>`) into one "one of" type. Up to 5 members. Quick;
   no shared base.
-- **Regular** `[Union]` — a *closed inheritance hierarchy* you own: an abstract base with nested
+- **Regular** `[RegularUnion]` — a *closed inheritance hierarchy* you own: an abstract base with nested
   sealed cases, each carrying its own data/behavior. Use when the cases are conceptually related.
 
 ## Ad-hoc unions
@@ -174,7 +174,7 @@ wired into each framework, see `references/framework-integration.md`.
 ## Regular unions
 
 ```csharp
-[Union]
+[RegularUnion]
 public abstract partial record OrderState     // base is partial (abstract recommended; C# 15: closed)
 {
     public sealed record Pending(DateTime CreatedAt) : OrderState;
@@ -200,7 +200,7 @@ public abstract partial record OrderState     // base is partial (abstract recom
 - Conversion-operator generation is controlled by `ConversionFromValue` (`None`/`Implicit`/`Explicit`).
   Regular unions have **no** `ConstructorAccessModifier` — that is an *ad-hoc-union* setting.
 - For nested unions, `Switch`/`Map` parameter names include the intermediate type names by default
-  (`failureNotFound`). `[Union(NestedUnionParameterNames = NestedUnionParameterNameGeneration.Simple)]`
+  (`failureNotFound`). `[RegularUnion(NestedUnionParameterNames = NestedUnionParameterNameGeneration.Simple)]`
   opts into short names that omit the intermediate names (`notFound`) — beware name conflicts.
 - Per-case behavior: either abstract methods on the base (when behavior is inherent, e.g.
   `CanCancel()`) or an external `Switch` (preferred for transitions / cross-cutting concerns).
@@ -213,7 +213,7 @@ public abstract partial record OrderState     // base is partial (abstract recom
   them and their siblings) instead of descending to the deepest cases — so you can match at
   `Success | Failure` and delegate `Failure`'s sub-cases to a second, deeper overload.
 - **`closed` base (C# 15, optional)**: the base may be declared `closed` instead of `abstract`
-  (`[Union] public closed partial record AnimalRecord { … }`). Write `closed` only when the project
+  (`[RegularUnion] public closed partial record AnimalRecord { … }`). Write `closed` only when the project
   compiles as C# 15 and targets .NET 11 or later; otherwise keep `abstract`. An older target
   framework gives CS0656, unless the project declares
   `System.Runtime.CompilerServices.IsClosedTypeAttribute` itself. Never write both (CS9384). One
@@ -268,11 +268,20 @@ Several settings silently force others:
 - Forgetting `partial` (base type for regular unions).
 - Expecting conversion operators for `object`/interface/type-parameter members — use ctor/factory.
 - Serializing an ad-hoc union without an `[ObjectFactory<T>]`.
+- The attribute of a regular union depends on the package version. Check the referenced version of
+  `Thinktecture.Runtime.Extensions`. From 10.7.0 write `[RegularUnion]` in new code: it is the
+  recommended attribute. The non-generic `[Union]` stays supported and generates the same code, so
+  an existing `[Union]` needs no change. The suggestion `TTRESG1002` (Info) carries a code fix that
+  replaces `[Union]` with `[RegularUnion]`; on the command line use
+  `dotnet format analyzers --diagnostics TTRESG1002 --severity info`. Below 10.7.0 write `[Union]`,
+  because `[RegularUnion]` does not exist there. Never put both attributes on one type (`TTRESG066`).
+  `[Union<T1, T2>]` is not affected.
 - CS0104 on `[Union]` (regular union) when the project targets .NET 11 and the file imports both
   `Thinktecture` and `System.Runtime.CompilerServices`: .NET 11 adds
-  `System.Runtime.CompilerServices.UnionAttribute` for native C# 15 unions. The error depends on the
-  target framework, not on `LangVersion`. Fix: `using UnionAttribute = Thinktecture.UnionAttribute;`
-  (per file or as `global using`) or `[Thinktecture.Union]`. `[Union<T1, T2>]` is not affected.
+  `System.Runtime.CompilerServices.UnionAttribute` for native C# 15 unions. Fix: replace `[Union]`
+  with `[RegularUnion]` by hand, because no code fix is offered in this state. To keep `[Union]`,
+  write `using UnionAttribute = Thinktecture.UnionAttribute;` (per file or as `global using`) or
+  `[Thinktecture.Union]`. With a version below 10.7.0 only these two ways exist.
 - Using native `switch` with `_ =>` and losing exhaustiveness. With a `closed` base (C# 15), omit
   `_` in a switch expression instead of adding it.
 - `allows ref struct` on an ad-hoc type parameter (TTRESG073).

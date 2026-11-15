@@ -20,10 +20,10 @@ code; check the full table for anything not here.
 | TTRESG046 | `Switch`/`Map` arguments must be **named** (see `references/switch-map.md`). |
 | TTRESG047 | A value-object/enum variable must be created via a factory, not `default`. |
 | TTRESG110 | `IDisallowDefaultValue` has no effect on reference types (default is `null`) — remove it or use a `struct`. Warning. |
-| TTRESG063 | Only one category attribute (`SmartEnum`/`ValueObject`/`Union`) per type. |
-| TTRESG083 | Never put a Thinktecture attribute (`SmartEnum`, `ValueObject`, `ComplexValueObject`, `Union`, `AdHocUnion`, `ObjectFactory`) on a C# 15 `union` declaration: the attribute has no effect and nothing is generated. Choose the native `union` without the attribute, or a `partial class`/`partial struct` with the attribute (`union Pet(Cat, Dog)` becomes `[Union<Cat, Dog>] public partial struct Pet;`). A Smart Enum and a regular union need a `partial class`. |
+| TTRESG063 | Only one category attribute (`SmartEnum`/`ValueObject`/`RegularUnion`/`Union`) per type. |
+| TTRESG083 | Never put a Thinktecture attribute (`SmartEnum`, `ValueObject`, `ComplexValueObject`, `RegularUnion`, `Union`, `AdHocUnion`, `ObjectFactory`) on a C# 15 `union` declaration: the attribute has no effect and nothing is generated. Choose the native `union` without the attribute, or a `partial class`/`partial struct` with the attribute (`union Pet(Cat, Dog)` becomes `[Union<Cat, Dog>] public partial struct Pet;`). A Smart Enum and a regular union need a `partial class`. |
 | TTRESG084 | Never write `abstract` or `closed` (C# 15) on a value object class, an ad-hoc union class, or a Smart Enum without derived inner types: the generator declares these types `sealed`, so the code cannot compile. Remove the modifier, or add derived inner types to the Smart Enum. A Smart Enum with derived inner types and the base type of a regular union can be `abstract` or `closed`. A class that has only `[ObjectFactory<T>]` is not affected. |
-| TTRESG064 / TTRESG065 / TTRESG066 | More than one `SmartEnum` / `ValueObject` / `Union` attribute on a type (the per-family duplicates of TTRESG063). |
+| TTRESG064 / TTRESG065 / TTRESG066 | More than one `SmartEnum` / `ValueObject` / union attribute on a type (the per-family duplicates of TTRESG063). TTRESG066 also covers `[RegularUnion]` together with the non-generic `[Union]`. |
 
 ## Smart Enum
 
@@ -67,6 +67,7 @@ code; check the full table for anything not here.
 | TTRESG079 | Every ad-hoc union member type needs a built-in implicit conversion to `SingleBackingFieldType` (user-defined conversions are rejected). Use a common base class or interface, or remove `SingleBackingFieldType`. Stateless reference-type members are exempt when the union has at least one non-stateless member. |
 | TTRESG081 / TTRESG082 | `DefaultValueHandling = MapToFirstMember` requires a struct union / a stateless first member (`T1IsStateless = true`). |
 | TTRESG106 / TTRESG107 | Inner type should derive from the union / generic ad-hoc union references no type parameter via `TypeParamRef`. |
+| TTRESG1002 | Info. `[RegularUnion]` (since 10.7.0) is recommended instead of the non-generic `[Union]`. The suggestion carries the code fix. `[Union]` stays supported and is not obsolete. |
 
 ## Object Factory
 
