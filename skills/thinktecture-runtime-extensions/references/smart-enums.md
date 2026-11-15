@@ -151,6 +151,9 @@ route. See `references/object-factories.md` (real example: `test/Thinktecture.Ru
   inner derived classes — they aren't `partial`, so the generator can't touch them. Each **leaf**
   derived item must be declared `sealed` by you; a non-`sealed`, non-`abstract` leaf raises TTRESG037
   (an **error**, with a code-fix). Derived classes that themselves have further derived types stay open.
+- Write `abstract` on the root only when it has derived inner types (TTRESG084 otherwise). Do not
+  write `closed` (C# 15) on a Smart Enum: the constructors are private, so it adds nothing, and a
+  generic derived class whose type parameter is missing in the base type fails with CS9383.
 - **When the Smart Enum is itself nested in another type, every enclosing type must also be `partial`**
   (TTRESG006) — a common "nothing generated" cause.
 

@@ -22,6 +22,7 @@ code; check the full table for anything not here.
 | TTRESG110 | `IDisallowDefaultValue` has no effect on reference types (default is `null`) — remove it or use a `struct`. Warning. |
 | TTRESG063 | Only one category attribute (`SmartEnum`/`ValueObject`/`Union`) per type. |
 | TTRESG083 | Never put a Thinktecture attribute (`SmartEnum`, `ValueObject`, `ComplexValueObject`, `Union`, `AdHocUnion`, `ObjectFactory`) on a C# 15 `union` declaration: the attribute has no effect and nothing is generated. Choose the native `union` without the attribute, or a `partial class`/`partial struct` with the attribute (`union Pet(Cat, Dog)` becomes `[Union<Cat, Dog>] public partial struct Pet;`). A Smart Enum and a regular union need a `partial class`. |
+| TTRESG084 | Never write `abstract` or `closed` (C# 15) on a value object class, an ad-hoc union class, or a Smart Enum without derived inner types: the generator declares these types `sealed`, so the code cannot compile. Remove the modifier, or add derived inner types to the Smart Enum. A Smart Enum with derived inner types and the base type of a regular union can be `abstract` or `closed`. A class that has only `[ObjectFactory<T>]` is not affected. |
 | TTRESG064 / TTRESG065 / TTRESG066 | More than one `SmartEnum` / `ValueObject` / `Union` attribute on a type (the per-family duplicates of TTRESG063). |
 
 ## Smart Enum
