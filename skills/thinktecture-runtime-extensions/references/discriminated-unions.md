@@ -245,6 +245,11 @@ Several settings silently force others:
 - Forgetting `partial` (base type for regular unions).
 - Expecting conversion operators for `object`/interface/type-parameter members — use ctor/factory.
 - Serializing an ad-hoc union without an `[ObjectFactory<T>]`.
+- CS0104 on `[Union]` (regular union) when the project targets .NET 11 and the file imports both
+  `Thinktecture` and `System.Runtime.CompilerServices`: .NET 11 adds
+  `System.Runtime.CompilerServices.UnionAttribute` for native C# 15 unions. The error depends on the
+  target framework, not on `LangVersion`. Fix: `using UnionAttribute = Thinktecture.UnionAttribute;`
+  (per file or as `global using`) or `[Thinktecture.Union]`. `[Union<T1, T2>]` is not affected.
 - Using native `switch` with `_ =>` and losing exhaustiveness.
 - `allows ref struct` on an ad-hoc type parameter (TTRESG073).
 - Reading `Value`/`Switch`/`Map` on a `default` struct union — it throws `InvalidOperationException`,
