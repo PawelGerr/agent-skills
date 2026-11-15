@@ -264,20 +264,37 @@ var description = textOrNumber switch { string text => $"Text: {text}", int numb
 - Write the attribute with its namespace. `[Union]` binds to the Thinktecture attribute `[Union]` or
   is ambiguous (CS0104). The generator never adds the attribute.
 - `Switch`/`Map` stay the default, also with the attribute: a missing handler is an error with every
-  C# version, and they do not box. A `switch` expression is the alternative for patterns and `when`
+  C# version, and they never box. A `switch` expression is the alternative for patterns and `when`
   clauses. Its limits: a missing case is only warning CS8509 (recommend
   `<WarningsAsErrors>$(WarningsAsErrors);CS8509</WarningsAsErrors>`), a `switch` statement is not
   checked, never add `_ =>`, a nullable member (reference type or `int?`) needs a `null` arm (CS8655).
-- A pattern reads `Value`, so a value-type member is boxed on every match (`int`: 24 bytes per
-  match; `Switch`/`Map`/`IsX`/`AsX`: none).
+- With the attribute the generator adds `HasValue` and `TryGetValue(out T)`, both with
+  `[EditorBrowsable(EditorBrowsableState.Never)]`, because they exist for the compiler. The compiler
+  calls them for patterns instead of `Value`, so a value type is not boxed. A value type is still boxed
+  (`int`: 24 bytes per match) when: a member type of the union is or contains a type parameter
+  (`Result<T>` gets no `TryGetValue` at all); the member types convert to each other by a cast
+  (interface + implementation, `object`, base + derived class, `int` + `int?`); the pattern type
+  is not a member type (`union is IComparable`); or the pattern needs the object
+  (`union is object o`). `Switch`/`Map`/`IsX`/`AsX` never box. A member of type `int?` gets
+  `TryGetValue(out int)`. Arrays with different element types count as distinct (`int[]`,
+  `uint[]`): a pattern for such an array type matches only the member of that type.
+- `HasValue`/`TryGetValue` exist for the compiler and describe the value, not the member: when the
+  current member holds `null`, `IsX` is `true`, `HasValue` is `false` and `TryGetValue` returns
+  `false`. In user code use `IsX`/`AsX`/`Switch`/`Map`. A direct call needs a typed `out` variable
+  (`out int n`); `out var` is ambiguous (CS0121). Never declare `HasValue` or `TryGetValue` on
+  such a union: a declared or inherited member with the name replaces the generated `HasValue`,
+  or all generated `TryGetValue` methods. A public member with the shape that the compiler reads
+  (`bool HasValue`, `bool TryGetValue(out T)`) is warning TTRESG112.
 - Prefer a struct. On a class with the attribute, `union is null` / `is not null` test the content:
   `is null` is `true` when the current member holds `null`. To test the reference write
   `union is { }`, `union == null` or `(object?)union is null`. Generated `==`/`Equals` test the
   reference.
 - `union is object` is `false` for `null` content; `union is { }` and `is var` test the union itself;
   a boxed union (`object o = union`) matches only its own type.
-- Never match on `default` of a struct union. A content pattern throws `InvalidOperationException`
-  today; do not rely on the exception.
+- Never match on `default` of a struct union. `is null` is `true` for it, so a `null` arm also
+  receives it. Every other content pattern does not match or throws `InvalidOperationException`;
+  which of the two is not defined. Only `Value`, `AsX`, `Switch` and `Map` protect against
+  `default` at run time.
 - A pattern matches by runtime type, `Switch`/`Map` by member. Use the attribute only when no member
   type converts to another one (no interface + implementation, no `object`, no base + derived class).
 - The compiler adds an implicit conversion from every member type with a public constructor, also
@@ -286,7 +303,9 @@ var description = textOrNumber switch { string text => $"Text: {text}", int numb
   With the attribute, `ConversionFromValue = None`/`Explicit` does not restrict the conversion and is
   warning TTRESG112.
 - Code that compiles as C# 14 or older cannot write `is null` / `is not null` on such a union
-  (CS9327). Adding or removing the attribute on a public union is a breaking change for consumers.
+  (CS9327). Adding or removing the attribute on a public union is a breaking change for consumers:
+  it changes the meaning of patterns, and it adds or removes the public members `HasValue` and
+  `TryGetValue`, which compiled patterns call.
 - Do not use a class union with the attribute as a member of another ad-hoc union or of a complex
   value object: equality of the outer type is wrong when two instances hold `null` in different
   members. Use a struct union there.
@@ -396,7 +415,8 @@ Several settings silently force others:
   `ConstructorAccessModifier`, `ValueMemberName` other than `Value`, a non-public
   `ValueMemberAccessModifier`, `SingleBackingFieldType`, a duplicated member type and a stateless
   reference-type member (`TTRESG085`). `ConversionFromValue = None`/`Explicit` does not remove the
-  implicit conversion that the compiler adds.
+  implicit conversion that the compiler adds. The generator adds `HasValue`/`TryGetValue` for such a
+  union.
 
 ## Common pitfalls
 
