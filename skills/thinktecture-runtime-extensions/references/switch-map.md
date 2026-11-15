@@ -51,6 +51,12 @@ Exception: for a regular union with a `closed` base (C# 15), the compiler checks
 stay the default there as well; the decision rule is in `references/discriminated-unions.md`
 ("Pattern matching").
 
+Second exception: an ad-hoc union with `[System.Runtime.CompilerServices.Union]` (C# 15) is a C#
+union, so the compiler checks a `switch` **expression** over its member types. `Switch`/`Map` stay
+the default there as well; the rules and limits are in `references/discriminated-unions.md`
+("C# 15 unions"). Without that attribute, a native `switch` over the member types of an ad-hoc
+union does not compile (CS8121).
+
 ## Partial matching: `SwitchPartially` / `MapPartially`
 
 When you genuinely want to handle a subset, use `SwitchPartially` / `MapPartially`, which take a

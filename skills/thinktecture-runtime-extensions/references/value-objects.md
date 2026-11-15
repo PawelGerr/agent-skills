@@ -279,7 +279,7 @@ Several settings silently force others — never reason about one in isolation:
 
 ## Common pitfalls
 
-- Forgetting `partial` — including every **enclosing** type when the VO is nested (TTRESG006).
+- Forgetting `partial` (TTRESG006). When the VO is nested, every **enclosing** type must be `partial` too (compiler error CS0260).
 - Throwing in `ValidateFactoryArguments` instead of setting `validationError`.
 - Missing `[KeyMemberEqualityComparer]` on a string VO (analyzer warning).
 - Re-implementing factory plumbing instead of delegating to `CreateCore`/`ValidateCore`.

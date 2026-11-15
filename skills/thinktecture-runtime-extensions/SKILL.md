@@ -133,3 +133,8 @@ v6→v7, v7→v8, v8→v9). They list renamed/removed settings and behavioral ch
 Version rule for regular unions: `[RegularUnion]` exists since 10.7.0. Check the referenced package
 version before you write the attribute. From 10.7.0 use `[RegularUnion]` in new code. The
 non-generic `[Union]` stays supported and generates the same code. Below 10.7.0 use `[Union]`.
+
+Version rule for the C# 15 union attribute: add `[System.Runtime.CompilerServices.Union]` to an
+ad-hoc union only when the user asks for C# patterns on it, the project compiles as C# 15 and targets
+.NET 11, and the package version is 10.7.0 or later. See `references/discriminated-unions.md`
+("C# 15 unions").

@@ -11,7 +11,7 @@ code; check the full table for anything not here.
 
 | Code | Meaning |
 |---|---|
-| TTRESG006 | Type must be `partial` — **every enclosing type too**. The #1 "nothing generated" cause. |
+| TTRESG006 | Type must be `partial`. The #1 "nothing generated" cause. The rule covers the attributed type; an enclosing type without `partial` is compiler error CS0260. |
 | TTRESG001 / TTRESG003 | Field must be `readonly` / property must be get-only (and TTRESG034/035 for base-class members, TTRESG042 for `init`). |
 | TTRESG004 | The type must be a `class` or a `struct`. |
 | TTRESG009 | All constructors must be `private`. |
@@ -66,7 +66,9 @@ code; check the full table for anything not here.
 | TTRESG077 | An ad-hoc union member type must not be less accessible than the union (the generated operators would not compile). |
 | TTRESG079 | Every ad-hoc union member type needs a built-in implicit conversion to `SingleBackingFieldType` (user-defined conversions are rejected). Use a common base class or interface, or remove `SingleBackingFieldType`. Stateless reference-type members are exempt when the union has at least one non-stateless member. |
 | TTRESG081 / TTRESG082 | `DefaultValueHandling = MapToFirstMember` requires a struct union / a stateless first member (`T1IsStateless = true`). |
+| TTRESG085 | Never combine `[System.Runtime.CompilerServices.Union]` (C# 15) with: a type that is not an ad-hoc union, a non-public `ConstructorAccessModifier`, `ValueMemberName` other than `Value`, a non-public `ValueMemberAccessModifier`, `SingleBackingFieldType`, a duplicated member type, or a stateless reference-type member. Fix the configuration or remove the attribute. Details: `discriminated-unions.md` ("C# 15 unions"). |
 | TTRESG106 / TTRESG107 | Inner type should derive from the union / generic ad-hoc union references no type parameter via `TypeParamRef`. |
+| TTRESG112 | Warning from the **source generator** at the type identifier, for a **written** `[System.Runtime.CompilerServices.Union]` on an ad-hoc union whose configuration compiles, but that the C# compiler treats differently from the generated members: `ConversionFromValue = None`/`Explicit`, own public constructor with one parameter (by value, `in` or `params`), own or inherited public `bool HasValue` / `bool TryGetValue(out T)`, nested `IUnionMembers`, stateless `Nullable<T>` member, stateless type-parameter member without a `struct` or `class` constraint. One diagnostic lists all differences; with `IUnionMembers` it lists only the provider and the stateless members. Configurable (`#pragma`, `NoWarn`, `.editorconfig`). Fix: change the configuration or remove the attribute; when the user wants the behavior of the C# union, suppress TTRESG112 on purpose. Details: `discriminated-unions.md` ("C# 15 unions"). |
 | TTRESG1002 | Info. `[RegularUnion]` (since 10.7.0) is recommended instead of the non-generic `[Union]`. The suggestion carries the code fix. `[Union]` stays supported and is not obsolete. |
 
 ## Object Factory

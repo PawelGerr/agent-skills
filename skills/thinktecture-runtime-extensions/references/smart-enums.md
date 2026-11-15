@@ -154,8 +154,7 @@ route. See `references/object-factories.md` (real example: `test/Thinktecture.Ru
 - Write `abstract` on the root only when it has derived inner types (TTRESG084 otherwise). Do not
   write `closed` (C# 15) on a Smart Enum: the constructors are private, so it adds nothing, and a
   generic derived class whose type parameter is missing in the base type fails with CS9383.
-- **When the Smart Enum is itself nested in another type, every enclosing type must also be `partial`**
-  (TTRESG006) — a common "nothing generated" cause.
+- **When the Smart Enum is itself nested in another type, every enclosing type must also be `partial`** (compiler error CS0260; TTRESG006 covers only the Smart Enum itself).
 
 ## Base class support
 

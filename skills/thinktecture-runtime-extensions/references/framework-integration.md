@@ -65,6 +65,11 @@ services.AddMvc().AddNewtonsoftJson(o =>
   `[JsonDerivedType]` on the base (System.Text.Json) or `TypeNameHandling` (Newtonsoft.Json, no
   integration package needed).
 
+**C# 15 union attribute:** without a Thinktecture converter, System.Text.Json of .NET 11 serializes
+an ad-hoc union that has `[System.Runtime.CompilerServices.Union]` on its own (member value without
+discriminator, `Validate` is not called). With the converter nothing changes. See
+`discriminated-unions.md` ("C# 15 unions").
+
 ## MessagePack
 
 ```csharp
