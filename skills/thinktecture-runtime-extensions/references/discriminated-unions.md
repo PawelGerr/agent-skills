@@ -175,7 +175,7 @@ wired into each framework, see `references/framework-integration.md`.
 
 ```csharp
 [Union]
-public abstract partial record OrderState     // base is partial (abstract recommended)
+public abstract partial record OrderState     // base is partial (abstract recommended; C# 15: closed)
 {
     public sealed record Pending(DateTime CreatedAt) : OrderState;
     public sealed record Shipped(DateTime ShippedAt, string Tracking) : OrderState;
@@ -187,7 +187,8 @@ public abstract partial record OrderState     // base is partial (abstract recom
     than one level. Use classes if you need a multi-level hierarchy.
   - **Classes**: a `sealed` leaf needs nothing special; a **non-sealed intermediate** (e.g. `Failure`
     in `ApiResponse > Failure > NotFound|Unauthorized`) must have **only private constructors**
-    (TTRESG054). Multi-level nesting is then supported.
+    (TTRESG054). Multi-level nesting is then supported. An intermediate may be `abstract` or `closed`
+    (C# 15); the rule is the same.
   - Derived types must not be generic (TTRESG053) and must not be *less* accessible than the base
     (TTRESG056).
 - When the base is itself nested in another type, every **enclosing** type must also be `partial`
@@ -211,15 +212,37 @@ public abstract partial record OrderState     // base is partial (abstract recom
   `StopAt` parameter chooses the granularity: the overload treats the named type(s) as leaves (handling
   them and their siblings) instead of descending to the deepest cases — so you can match at
   `Success | Failure` and delegate `Failure`'s sub-cases to a second, deeper overload.
+- **`closed` base (C# 15, optional)**: the base may be declared `closed` instead of `abstract`
+  (`[Union] public closed partial record AnimalRecord { … }`). Write `closed` only when the project
+  compiles as C# 15 and targets .NET 11 or later; otherwise keep `abstract`. An older target
+  framework gives CS0656, unless the project declares
+  `System.Runtime.CompilerServices.IsClosedTypeAttribute` itself. Never write both (CS9384). One
+  partial declaration with `closed` is enough. The generator does not add `closed`, and a regular
+  union without the keyword needs neither C# 15 nor .NET 11. (The phrase "closed inheritance
+  hierarchy" in this skill means the concept, not the keyword.) All other rules for regular unions
+  apply. TTRESG054 and TTRESG055 treat a `closed` intermediate like an `abstract` one, so a record
+  cannot be an intermediate.
+  - The compiler then checks a `switch` **expression** over the union without a `_` arm: a missing
+    case is warning CS8509. A `switch` **statement** is not checked.
+  - Nested (`ApiResponse > Failure > NotFound|Unauthorized`): when `Failure` is `closed` too, the
+    switch expression may list its cases or `Failure` itself. When `Failure` is not `closed`, the
+    switch expression needs an arm for `Failure`; arms for its cases alone give CS8509.
 
 ## Pattern matching: prefer `Switch`/`Map` over native `switch`
 
-Native `switch` needs a `_ => …` arm that silently swallows newly added cases; generated `Switch`
-(side effects) and `Map` (value per case) are **exhaustive**, so adding a case is a compile error at
-every call site. Full guidance — exhaustiveness, `SwitchPartially`/`MapPartially`, the
-`[UnionSwitchMapOverload]` overloads for nested hierarchies, static-lambda performance, explicit
-`TResult`, and the IDE light-bulb completion — is shared with Smart Enums in
-**`references/switch-map.md`**.
+Native `switch` needs a `_ => …` arm that silently swallows newly added cases (exception: a `closed`
+base, see below); generated `Switch` (side effects) and `Map` (value per case) are **exhaustive**, so
+adding a case is a compile error at every call site. Full guidance — exhaustiveness,
+`SwitchPartially`/`MapPartially`, the `[UnionSwitchMapOverload]` overloads for nested hierarchies,
+static-lambda performance, explicit `TResult`, and the IDE light-bulb completion — is shared with
+Smart Enums in **`references/switch-map.md`**.
+
+Decision rule: `Switch`/`Map` stay the default for every union, also for a regular union with a
+`closed` base (C# 15), because a missing handler is a compile error in every project and with every
+C# version. For a `closed` base, a `switch` **expression** without `_` is a valid alternative when
+patterns or `when` clauses are needed. Its check is only warning CS8509, so recommend
+`<WarningsAsErrors>$(WarningsAsErrors);CS8509</WarningsAsErrors>` in the project file. A `switch`
+**statement** is not checked, and a nullable input needs a `null` arm (CS8655).
 
 ## Setting interactions
 
@@ -250,7 +273,8 @@ Several settings silently force others:
   `System.Runtime.CompilerServices.UnionAttribute` for native C# 15 unions. The error depends on the
   target framework, not on `LangVersion`. Fix: `using UnionAttribute = Thinktecture.UnionAttribute;`
   (per file or as `global using`) or `[Thinktecture.Union]`. `[Union<T1, T2>]` is not affected.
-- Using native `switch` with `_ =>` and losing exhaustiveness.
+- Using native `switch` with `_ =>` and losing exhaustiveness. With a `closed` base (C# 15), omit
+  `_` in a switch expression instead of adding it.
 - `allows ref struct` on an ad-hoc type parameter (TTRESG073).
 - Reading `Value`/`Switch`/`Map` on a `default` struct union — it throws `InvalidOperationException`,
   unless `DefaultValueHandling = MapToFirstMember` maps `default` to the (stateless) first member.

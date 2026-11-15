@@ -46,6 +46,11 @@ stale logic. Generated `Switch`/`Map` are exhaustive: every case is a required a
 case becomes a **compile error at every call site** until you handle it. That compiler pressure is
 the main reason to use them.
 
+Exception: for a regular union with a `closed` base (C# 15), the compiler checks a `switch`
+**expression** without `_` (warning CS8509; a `switch` statement is not checked). `Switch`/`Map`
+stay the default there as well; the decision rule is in `references/discriminated-unions.md`
+("Pattern matching").
+
 ## Partial matching: `SwitchPartially` / `MapPartially`
 
 When you genuinely want to handle a subset, use `SwitchPartially` / `MapPartially`, which take a
