@@ -21,6 +21,7 @@ code; check the full table for anything not here.
 | TTRESG047 | A value-object/enum variable must be created via a factory, not `default`. |
 | TTRESG110 | `IDisallowDefaultValue` has no effect on reference types (default is `null`) — remove it or use a `struct`. Warning. |
 | TTRESG063 | Only one category attribute (`SmartEnum`/`ValueObject`/`Union`) per type. |
+| TTRESG083 | Never put a Thinktecture attribute (`SmartEnum`, `ValueObject`, `ComplexValueObject`, `Union`, `AdHocUnion`, `ObjectFactory`) on a C# 15 `union` declaration: the attribute has no effect and nothing is generated. Choose the native `union` without the attribute, or a `partial class`/`partial struct` with the attribute (`union Pet(Cat, Dog)` becomes `[Union<Cat, Dog>] public partial struct Pet;`). A Smart Enum and a regular union need a `partial class`. |
 | TTRESG064 / TTRESG065 / TTRESG066 | More than one `SmartEnum` / `ValueObject` / `Union` attribute on a type (the per-family duplicates of TTRESG063). |
 
 ## Smart Enum
