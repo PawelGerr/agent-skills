@@ -9,7 +9,7 @@ Returns the number of affected rows.
 > memory (`List<T>`, array, …) via `SqlBulkCopy` / `COPY` / batched `INSERT`,
 > see `Bulk-Insert.md`.
 
-**Enable:** `AddBulkOperationSupport()` in `UseSqlServer/UseNpgsql/UseSqlite`.
+**Enable:** `AddBulkOperationSupport()` in `UseSqlServer/UseNpgsql/UseMySql/UseSqlite`.
 **Namespace:** `using Thinktecture;`
 
 ## API
@@ -29,6 +29,7 @@ Task<int> BulkInsertAsync<TTarget, TSource>(
    where TSource : class;
 
 // PostgreSQL — same shape, options: NpgsqlBulkInsertFromQueryOptions?
+// MySQL      — same shape, options: MySqlBulkInsertFromQueryOptions?
 // SQLite     — same shape, options: SqliteBulkInsertFromQueryOptions?
 ```
 
@@ -42,7 +43,8 @@ InsertPropertyBuilder<TTarget, TSource> Map<TProp>(
 ```
 
 Options (`SqlServerBulkInsertFromQueryOptions` / `NpgsqlBulkInsertFromQueryOptions` /
-`SqliteBulkInsertFromQueryOptions`) expose only the target-table override:
+`MySqlBulkInsertFromQueryOptions` / `SqliteBulkInsertFromQueryOptions`) expose only the
+target-table override:
 
 | Property | Purpose |
 |----------|---------|
@@ -53,7 +55,7 @@ Options (`SqlServerBulkInsertFromQueryOptions` / `NpgsqlBulkInsertFromQueryOptio
 
 ### Simplest — insert a projection of another query
 
-Identical across SQL Server / PostgreSQL / SQLite (only identifier quoting in the
+Identical across SQL Server / PostgreSQL / MySQL / SQLite (only identifier quoting in the
 generated SQL differs):
 
 ```csharp
@@ -259,6 +261,7 @@ await ctx.Set<Product>().BulkInsertAsync(
    b => b.Map(t => t.Id, s => s.Id).Map(t => t.Name, s => s.Name),
    new SqlServerBulkInsertFromQueryOptions { TableNameProvider = IBulkOperationTableNameProvider.ForRootEntity("ArchivedProducts", "archive") });
    // PostgreSQL: new NpgsqlBulkInsertFromQueryOptions { ... }
+   // MySQL:      new MySqlBulkInsertFromQueryOptions { ... } (no schema, see the notes)
    // SQLite:     new SqliteBulkInsertFromQueryOptions { ... }
 ```
 
@@ -275,6 +278,12 @@ await ctx.Set<Product>().BulkInsertAsync(
 - The source must be a server-evaluable `IQueryable<TSource>`; its SQL and
   parameters are inlined as the `SELECT` subquery.
 - Returns `Task<int>` — the number of inserted rows.
+- **MySQL:** MySQL has no schemas. With the provider default `SchemaBehavior =
+  MySqlSchemaBehavior.Throw`, a target table with a schema throws
+  `NotSupportedException` before the statement runs; set `SchemaBehavior` to `Ignore`
+  or `Translate`, or remove the schema. `EF.Parameter(list)` in the source query fails
+  in the MySQL provider (Microting) with "Expression '@ids' in the SQL tree does not
+  have a type mapping assigned."; use a captured list or a collection parameter.
 - For a temp-table source whose row type is registered only via
   `ConfigureTempTableEntity<T>()`, column names resolve correctly because the
   executor also looks the type up under its temp-table name.

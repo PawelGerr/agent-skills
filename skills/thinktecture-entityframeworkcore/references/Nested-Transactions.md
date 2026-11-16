@@ -4,7 +4,7 @@ Call `BeginTransaction` more than once on the same `DbContext`. The **first**
 call starts a real database transaction (the *root*); every **further** call
 creates a *virtual child transaction*. The underlying DB transaction commits
 **only if** the root and all children commit — otherwise it rolls back. On
-**all providers** (SQL Server, PostgreSQL, SQLite) child transactions are
+**all providers** (SQL Server, PostgreSQL, MySQL, SQLite) child transactions are
 purely logical (tracked in-memory) — they are **not** mapped to database
 savepoints.
 
@@ -14,7 +14,7 @@ savepoints.
 
 **Enable:** `AddNestedTransactionSupport()` on the **outer**
 `DbContextOptionsBuilder` (provider-agnostic — *not* inside
-`UseSqlServer`/`UseNpgsql`/`UseSqlite`).
+`UseSqlServer`/`UseNpgsql`/`UseMySql`/`UseSqlite`).
 **Namespace:** `using Thinktecture;`
 
 ## API
@@ -55,7 +55,7 @@ changes — only the registration.
 using Thinktecture;
 
 services.AddDbContext<MyDbContext>(builder => builder
-   .UseSqlServer(connectionString)        // or .UseNpgsql(...) / .UseSqlite(...)
+   .UseSqlServer(connectionString)        // or .UseNpgsql(...) / .UseMySql(...) / .UseSqlite(...)
    .AddNestedTransactionSupport());        // outer builder, provider-agnostic
 ```
 
@@ -137,3 +137,6 @@ await ctx.Database.BeginTransactionAsync(IsolationLevel.Serializable);
   transactions across threads.
 - Same isolation-level rule for child transactions: a child may not request a
   level incompatible with (stronger than) the root.
+- **MySQL root without a level:** MySqlConnector starts it with `REPEATABLE READ` and
+  reports `IsolationLevel.Unspecified`. The library treats `Unspecified` as
+  `RepeatableRead`, so a child with `ReadCommitted` or `RepeatableRead` is allowed.

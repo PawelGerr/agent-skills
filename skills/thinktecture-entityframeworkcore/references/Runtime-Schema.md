@@ -3,8 +3,9 @@
 Decide the **default database schema** of a `DbContext` (and its migrations)
 **per instance, at runtime**, instead of hard-coding it in `OnModelCreating`.
 The same `DbContext` type can target `tenant_a`, `tenant_b`, … by simply
-constructing it with a different schema value. Works on **SQL Server**,
-**PostgreSQL** and **SQLite**.
+constructing it with a different schema value. Works on **SQL Server** and
+**PostgreSQL**; on **SQLite** and **MySQL** the components are wired up, but these
+databases have no schemas (see the notes).
 
 > Use this for schema-per-tenant designs, or any case where the schema is not
 > known at compile time. EF Core normally bakes the schema into the cached
@@ -159,3 +160,10 @@ EF Core's own option for that:
   it.
 - A `null` `Schema` means "use the provider's default schema" (e.g. `dbo` on SQL
   Server, `public` on PostgreSQL).
+- **MySQL has no schemas.** The MySQL provider option `SchemaBehavior` decides what a
+  schema means: `MySqlSchemaBehavior.Throw` (the default) rejects it, `Ignore` drops
+  it, `Translate` maps it into the table name (e.g. `(schema, table) => $"{schema}_{table}"`).
+  With `Throw`, the bulk operations, `TruncateTableAsync` and the query-based bulk
+  operations of this library throw `NotSupportedException` for a table with a schema.
+  A runtime schema changes the MySQL table names only with `Translate`; this
+  combination is not covered by the tests of the library.

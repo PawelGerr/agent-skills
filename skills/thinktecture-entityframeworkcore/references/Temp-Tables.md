@@ -93,6 +93,7 @@ truncate-if-exists):
 |----------|------------------|---------------------|
 | SQL Server | `SqlServerTempTableCreationOptions` (`UseDefaultDatabaseCollation`) | `SqlServerTempTableBulkInsertOptions` |
 | PostgreSQL | `NpgsqlTempTableCreationOptions` (`SplitCollationComponents`) | `NpgsqlTempTableBulkInsertOptions` (`MomentOfPrimaryKeyCreation`, `Freeze`) |
+| MySQL | `TempTableCreationOptions` | `MySqlTempTableBulkInsertOptions` (`MaxParametersPerStatement`, `CommandTimeout`) |
 | SQLite | `TempTableCreationOptions` | `SqliteTempTableBulkInsertOptions` (`AutoIncrementBehavior`) |
 
 ## Examples
@@ -143,7 +144,7 @@ var all = await ctx.Set<MyTempRow>()
 ```
 
 > The `[...]` identifier quoting is SQL-Server-specific (PostgreSQL/SQLite use
-> `"..."`), and the row type passed to `Set<T>()`/`FromSql` must be a mapped
+> `"..."`, MySQL uses `` `...` ``), and the row type passed to `Set<T>()`/`FromSql` must be a mapped
 > queryable entity (e.g. registered via `ConfigureTempTableEntity<T>()`).
 
 ### PostgreSQL
@@ -161,7 +162,7 @@ await using var temp = await ctx.BulkInsertIntoTempTableAsync(rows,
 - Complex types (`ComplexProperty`, class or struct, nested allowed) in the row
   type are flattened into one column per member, with the configured column names
   (EF Core default `Complex_Member`, or `HasColumnName`). `.Query` reads them back.
-  On SQL Server and PostgreSQL a string member honors `UseCollation`.
+  On SQL Server, PostgreSQL and MySQL a string member honors `UseCollation`.
   The member columns of a nullable (optional) complex property are created as
   NULL columns. A `null` value is inserted as NULL into every member column and
   `.Query` reads it back as `null`. The discriminator column of
@@ -182,3 +183,22 @@ await using var temp = await ctx.BulkInsertIntoTempTableAsync(rows,
   `isKeyless: false` (and configure the key via the optional `buildAction`).
   Whether/when the PK is physically created is further controlled by the
   bulk-insert options' `PrimaryKeyCreation`.
+- **MySQL:** `CREATE TEMPORARY TABLE` (per connection), removed with `DROP TEMPORARY
+  TABLE IF EXISTS`. The rows are inserted with the insert path of the registration
+  (multi-row INSERT or `MySqlBulkCopy`, see `Bulk-Insert.md`).
+  `Advanced.UsePropertiesToInsertForTempTableCreation` defaults to `false`, like on
+  the other providers.
+- **MySQL charset and collation:** string columns get the charset and collation of the
+  EF Core model (property, complex member, entity type or model; default `utf8mb4`
+  with `utf8mb4_0900_ai_ci`), like the provider migrations. If the database tables use
+  another collation, configure it in the model (`modelBuilder.UseCollation(...)`),
+  otherwise joins fail with error 1267 ("Illegal mix of collations").
+- **MySQL cannot reference a temp table twice in one statement** (self-join, `EXISTS`,
+  `UNION` over the same temp table): error 1137 "Can't reopen table". Split the query
+  or copy the rows into a second temp table.
+- **MySQL XA:** inside a `TransactionScope` with `UseXaTransactions=true` (the
+  MySqlConnector default), MySQL rejects `CREATE TEMPORARY TABLE` with error 4091 while
+  the server setting `xa_detach_on_prepare` is `ON` (the default).
+- **MySQL details:** a literal default of a TEXT/BLOB/JSON column is written as
+  `DEFAULT (literal)`; an `AUTO_INCREMENT` column of a temp table entity must be part
+  of the primary key (`NotSupportedException` otherwise); a temp table has no schema.

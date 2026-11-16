@@ -2,14 +2,15 @@
 
 Insert a large in-memory collection in one fast operation:
 **SQL Server** uses `SqlBulkCopy`, **PostgreSQL** uses the binary `COPY`
-protocol, **SQLite** uses batched `INSERT`. Returns the number of affected rows
-(including owned entities).
+protocol, **MySQL** uses prepared multi-row `INSERT` statements or `MySqlBulkCopy`
+(chosen at registration), **SQLite** uses batched `INSERT`. Returns the number of
+affected rows (including owned entities).
 
 > This page is for inserting a collection you already hold in memory
 > (`List<T>`, array, …). To insert the result of a LINQ query without a
 > round-trip to the app, see `Bulk-Insert-from-Query.md`.
 
-**Enable:** `AddBulkOperationSupport()` in `UseSqlServer/UseNpgsql/UseSqlite`.
+**Enable:** `AddBulkOperationSupport()` in `UseSqlServer/UseNpgsql/UseMySql/UseSqlite`.
 **Namespace:** `using Thinktecture;`
 
 ## API
@@ -37,6 +38,7 @@ which exposes `PropertiesToInsert`, `TableNameProvider`, obsolete `TableName`/`S
 |----------|--------------|--------------------------|
 | SQL Server | `SqlServerBulkInsertOptions` | `BatchSize`, `BulkCopyTimeout`, `SqlBulkCopyOptions`, `EnableStreaming` |
 | PostgreSQL | `NpgsqlBulkInsertOptions` | `CommandTimeout`, `Freeze` |
+| MySQL | `MySqlBulkInsertOptions` | `CommandTimeout`, `MaxParametersPerStatement` |
 | SQLite | `SqliteBulkInsertOptions` | `AutoIncrementBehavior` |
 
 ## Examples
@@ -87,7 +89,27 @@ await ctx.BulkInsertAsync(products, new SqliteBulkInsertOptions
 {
    AutoIncrementBehavior = SqliteAutoIncrementBehavior.KeepValueAsIs,
 });
+
+// MySQL — parameter budget of one multi-row INSERT (overrides the registration)
+await ctx.BulkInsertAsync(products, new MySqlBulkInsertOptions
+{
+   MaxParametersPerStatement = 10_000,
+   CommandTimeout = TimeSpan.FromSeconds(60),
+});
 ```
+
+### MySQL — choose the insert path at registration
+
+```csharp
+.UseMySql(connectionString, serverVersion, mySql => mySql
+   .AddBulkOperationSupport(
+      useBulkCopy: false,                 // default: multi-row INSERT; true: MySqlBulkCopy (LOAD DATA LOCAL INFILE)
+      maxParametersPerStatement: 5_000))  // default 5,000; valid 1 to 65,535
+```
+
+The choice applies to every insert of the bulk operations: bulk insert, temp
+tables and the staging tables of bulk update and upsert. There is no per-call
+switch.
 
 ### Override the target table
 
@@ -99,8 +121,9 @@ await ctx.BulkInsertAsync(products, new SqlServerBulkInsertOptions
 ```
 
 `ForRootEntity` redirects the **root** table only and throws when the operation reaches
-an owned type mapped to a separate table. Rows of the root table may already be written
-at that point. For owned types in separate tables, use `IBulkOperationTableNameProvider.Create`
+an owned type mapped to a separate table. On SQL Server, PostgreSQL and SQLite, rows of
+the root table may already be written at that point. MySQL resolves and validates all
+tables before the first write, so it writes no row. For owned types in separate tables, use `IBulkOperationTableNameProvider.Create`
 or implement `IBulkOperationTableNameProvider`. The provider is called for the root entity
 type and for every separately mapped owned entity type (nested included).
 
@@ -158,8 +181,28 @@ await ctx.BulkInsertAsync(products, new SqlServerBulkInsertOptions { TableNamePr
   and both by `ForRootEntity("X", "s")`; `ForRootEntity("X")` drops the model schema.
   `TableName` alone on a temp table entity uses `entityType.GetSchema()`, but
   `ForRootEntityWithDefaultSchema` throws for it; use `ForRootEntity(tableName, schema)` there.
-  No transaction is added by the library; atomicity is the responsibility of the caller's
-  transaction.
+  On SQL Server, PostgreSQL and SQLite no transaction is added by the library; atomicity is
+  the responsibility of the caller's transaction. MySQL starts its own transaction, see below.
+- **MySQL multi-row INSERT:** rows per statement = `max(1, MaxParametersPerStatement / columns)`.
+  The statement of a full batch is prepared once and executed for every full batch.
+  `max_allowed_packet` is not estimated; a statement that is too large fails with the
+  error of MySqlConnector, so lower `MaxParametersPerStatement` in that case.
+- **MySQL bulk copy** (`useBulkCopy: true`) streams the rows. It needs
+  `AllowLoadLocalInfile=true` in the connection string (otherwise
+  `NotSupportedException` before any data is sent) and `local_infile=ON` on the
+  server. It throws `InvalidOperationException` ("MySqlBulkCopy inserted n of m rows.
+  …") for every warning of the level `Warning` or `Error` and for a row count
+  difference; a `Note` (e.g. decimal rounding) is ignored. A duplicate key raises
+  `MySqlException` "… only n were inserted"; an exception of the source collection
+  arrives as `MySqlException` "Error during LOAD DATA LOCAL INFILE" with the original
+  as `InnerException`. A `YEAR` column throws `NotSupportedException`.
+- **MySQL transactions:** without a transaction of the caller, the operation runs in
+  its own transaction; inside a caller transaction or a `TransactionScope` it uses
+  that one.
+- **MySQL schema:** MySQL has no schemas. With the provider default
+  `SchemaBehavior = MySqlSchemaBehavior.Throw`, a table with a schema (model or
+  `TableNameProvider`) throws `NotSupportedException` before the first statement.
+  Set `SchemaBehavior` to `Ignore` or `Translate`, or remove the schema.
 - The collection overload is **`DbContext.BulkInsertAsync(collection)`**. The
   similarly-named **`DbSet<T>.BulkInsertAsync(IQueryable source, map)`** is a
   *different* feature (insert from query) — see `Bulk-Insert-from-Query.md`.

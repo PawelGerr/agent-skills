@@ -2,16 +2,17 @@
 
 Update a large in-memory collection in one fast operation. The rows are pushed
 into a temp table and then applied to the target table: **SQL Server** uses a
-`MERGE`, **PostgreSQL** uses `UPDATE … FROM <temp table>`, **SQLite** uses
-batched `UPDATE` statements. Returns the number of affected rows. (Owned entity
-types: SQLite only — see the notes below.)
+`MERGE`, **PostgreSQL** uses `UPDATE … FROM <temp table>`, **MySQL** uses
+`UPDATE … INNER JOIN <staging temp table>`, **SQLite** uses batched `UPDATE`
+statements. Returns the number of affected rows (MySQL: matched rows). (Owned
+entity types: SQLite only — see the notes below.)
 
 > This page is for updating a collection you already hold in memory
 > (`List<T>`, array, …) — every entity carries the new values. To update rows
 > from the result of a server-side LINQ query (no round-trip to the app, set
 > target columns from a related source set), see `Bulk-Update-from-Query.md`.
 
-**Enable:** `AddBulkOperationSupport()` in `UseSqlServer/UseNpgsql/UseSqlite`.
+**Enable:** `AddBulkOperationSupport()` in `UseSqlServer/UseNpgsql/UseMySql/UseSqlite`.
 **Namespace:** `using Thinktecture;`
 
 ## API
@@ -45,6 +46,7 @@ which exposes `PropertiesToUpdate`, `KeyProperties`, `TableNameProvider`, obsole
 |----------|--------------|--------------------------|
 | SQL Server | `SqlServerBulkUpdateOptions` | `MergeTableHints`, `TempTableOptions` (`BatchSize`, `EnableStreaming`, `BulkCopyTimeout`, `SqlBulkCopyOptions`) |
 | PostgreSQL | `NpgsqlBulkUpdateOptions` | `TempTableOptions` |
+| MySQL | `MySqlBulkUpdateOptions` | `CommandTimeout`, `MaxParametersPerStatement` (fill of the staging table) |
 | SQLite | `SqliteBulkUpdateOptions` | `AutoIncrementBehavior` |
 
 ## Examples
@@ -116,6 +118,14 @@ await ctx.BulkUpdateAsync(products, new SqliteBulkUpdateOptions
    KeyProperties         = IEntityPropertiesProvider.Include<Product>(p => p.Id),
    AutoIncrementBehavior = SqliteAutoIncrementBehavior.KeepValueAsIs,
 });
+
+// MySQL
+await ctx.BulkUpdateAsync(products, new MySqlBulkUpdateOptions
+{
+   PropertiesToUpdate        = IEntityPropertiesProvider.Include<Product>(p => p.Price),
+   KeyProperties             = IEntityPropertiesProvider.Include<Product>(p => p.Id),
+   MaxParametersPerStatement = 10_000,
+});
 ```
 
 ### Exclude a few columns instead of listing all of them
@@ -141,7 +151,7 @@ an owned type mapped to a separate table. Rows of the root table may already be 
 at that point. For owned types in separate tables, use `IBulkOperationTableNameProvider.Create`
 or implement `IBulkOperationTableNameProvider`. The provider is called for the root entity
 type and for every separately mapped owned entity type (nested included).
-SQL Server and PostgreSQL reject owned types, so the provider is called for the root
+SQL Server, PostgreSQL and MySQL reject owned types, so the provider is called for the root
 entity type only; SQLite also writes separately mapped owned types.
 
 ```csharp
@@ -173,8 +183,35 @@ await ctx.BulkUpdateAsync(products, new SqliteBulkUpdateOptions { TableNameProvi
 - `propertiesToUpdate` / `PropertiesToUpdate` lists the columns to **write**; use
   `IEntityPropertiesProvider.Exclude<T>(…)` to write everything except a few.
 - The mechanism differs by provider: SQL Server runs a `MERGE` (entities go into a
-  temp table first), PostgreSQL runs `UPDATE … FROM <temp table>`, SQLite issues
-  batched `UPDATE` statements. The return value is the number of affected rows.
+  temp table first), PostgreSQL runs `UPDATE … FROM <temp table>`, MySQL runs
+  `UPDATE … INNER JOIN <staging temp table>`, SQLite issues batched `UPDATE`
+  statements. The return value is the number of affected rows.
+- **MySQL staging:** ``CREATE TEMPORARY TABLE <table>_<n> (__ord BIGINT NOT NULL
+  AUTO_INCREMENT PRIMARY KEY[, UNIQUE (keys)]) SELECT <columns> FROM <target> LIMIT 0``
+  copies type, charset, collation and NOT NULL of the target columns; the rows are
+  inserted with the registered insert path (multi-row INSERT or `MySqlBulkCopy`);
+  then one `UPDATE target AS d INNER JOIN staging AS s ON <keys> SET …`; the staging
+  table is dropped also after an error. `__ord` satisfies `sql_require_primary_key=ON`.
+  Without a caller transaction the operation runs in its own transaction.
+- **MySQL result:** the number of matched rows, also of unchanged rows; the provider
+  always uses `UseAffectedRows=False`. `ArgumentException` when no non-key column is
+  left to update.
+- **MySQL duplicate keys in the input:** `UNIQUE (keys)` raises `MySqlException` 1062
+  (with bulk copy: "… only n were inserted"). Not detected: a key with a NULL part,
+  and a TEXT/BLOB/JSON key (no index is possible). A key wider than 3,072 bytes fails
+  with error 1071.
+- **MySQL XA:** inside a `TransactionScope` with `UseXaTransactions=true` (the
+  MySqlConnector default) and the server default `xa_detach_on_prepare=ON`, MySQL
+  rejects the staging table with error 4091; the operation throws
+  `NotSupportedException` (inner `MySqlException`). Fix: `UseXaTransactions=false`,
+  a `DbContext` transaction, or `xa_detach_on_prepare=OFF`.
+- **MySQL other limits:** an override table named exactly like the staging table
+  (`<model table>_<n>`) fails with error 1137, a very long name with error 1059; a
+  default expression of a staged column that references an unstaged column fails
+  with error 1054. A table with a schema throws `NotSupportedException` while the
+  provider option `SchemaBehavior` is `Throw` (the default). Not tested: MariaDB,
+  GTID with statement-based binary logging, bulk copy into a table without
+  insertable columns.
 - The table override only changes the **target** table; column names are still
   resolved from the EF Core model, so the override target must have compatible
   columns.
@@ -207,6 +244,9 @@ await ctx.BulkUpdateAsync(products, new SqliteBulkUpdateOptions { TableNameProvi
   - SQL Server / PostgreSQL: not supported for any owned kind (inlined, separate
     `OwnsOne`, `OwnsMany`). Throws `NotSupportedException` ("Temp tables don't support
     owned entities.") before the target table is written.
+  - MySQL: not supported for any owned kind. Throws `NotSupportedException` before the
+    first statement: "MySQL bulk update and upsert do not support owned entities mapped
+    to separate tables." or "Temp tables don't support owned entities." (inlined).
   - SQLite: inlined `OwnsOne`, separate `OwnsOne` and `OwnsMany` are updated (owned rows
     by their primary key; owned entities must be tracked, e.g. loaded with the owner).
     The root table needs at least one column besides the key, otherwise the generated

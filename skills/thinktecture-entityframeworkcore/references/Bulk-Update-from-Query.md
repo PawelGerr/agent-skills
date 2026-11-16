@@ -3,8 +3,9 @@
 Update a table by joining it to the result of a server-side LINQ query, without a
 round-trip to the app. **SQL Server** generates
 `UPDATE t SET … FROM target INNER JOIN (subquery) AS s ON …`; **PostgreSQL** and
-**SQLite** generate `UPDATE target AS t SET … FROM (subquery) AS s WHERE …`.
-Returns the number of affected rows.
+**SQLite** generate `UPDATE target AS t SET … FROM (subquery) AS s WHERE …`;
+**MySQL** generates `UPDATE target AS t INNER JOIN <source> AS s ON … SET … [WHERE …]`.
+Returns the number of affected rows (MySQL: matched rows).
 
 > This page is for updating from another query/temp table. To update a
 > collection you already hold in memory (`List<T>`, array, …), see
@@ -13,7 +14,7 @@ Returns the number of affected rows.
 > update must **join another query** (set target columns from a related source
 > set) or needs **composite-key** joins.
 
-**Enable:** `AddBulkOperationSupport()` in `UseSqlServer/UseNpgsql/UseSqlite`.
+**Enable:** `AddBulkOperationSupport()` in `UseSqlServer/UseNpgsql/UseMySql/UseSqlite`.
 **Namespace:** `using Thinktecture;`
 
 ## API
@@ -36,6 +37,7 @@ Task<int> BulkUpdateAsync<TTarget, TSource, TResult>(
    where TSource : class;
 
 // PostgreSQL — same shape, options: NpgsqlBulkUpdateFromQueryOptions?
+// MySQL      — same shape, options: MySqlBulkUpdateFromQueryOptions?
 // SQLite     — same shape, options: SqliteBulkUpdateFromQueryOptions?
 ```
 
@@ -49,7 +51,8 @@ SetPropertyBuilder<TTarget, TSource> Set<TProp>(
 ```
 
 Options (`SqlServerBulkUpdateFromQueryOptions` / `NpgsqlBulkUpdateFromQueryOptions` /
-`SqliteBulkUpdateFromQueryOptions`) expose only the target-table override:
+`MySqlBulkUpdateFromQueryOptions` / `SqliteBulkUpdateFromQueryOptions`) expose only the
+target-table override:
 
 | Property | Purpose |
 |----------|---------|
@@ -60,7 +63,7 @@ Options (`SqlServerBulkUpdateFromQueryOptions` / `NpgsqlBulkUpdateFromQueryOptio
 
 ### Simplest — single-key join, copy source values
 
-Identical across SQL Server / PostgreSQL / SQLite (only the generated SQL shape /
+Identical across SQL Server / PostgreSQL / MySQL / SQLite (only the generated SQL shape /
 quoting differs):
 
 ```csharp
@@ -307,6 +310,7 @@ await ctx.Set<Product>().BulkUpdateAsync(
    b => b.Set(e => e.Name, (e, f) => f.Name),
    options: new SqlServerBulkUpdateFromQueryOptions { TableNameProvider = IBulkOperationTableNameProvider.ForRootEntity("Products_Staging", "dbo") });
    // PostgreSQL: new NpgsqlBulkUpdateFromQueryOptions { ... }
+   // MySQL:      new MySqlBulkUpdateFromQueryOptions { ... } (no schema, see the notes)
    // SQLite:     new SqliteBulkUpdateFromQueryOptions { ... }
 ```
 
@@ -324,6 +328,16 @@ await ctx.Set<Product>().BulkUpdateAsync(
   a collection in memory → `Bulk-Update.md`.
 - The `filter` and the `Set` value expressions share the same translator.
 - SQL Server emits `UPDATE t SET … FROM target INNER JOIN (subquery) AS s ON …`;
-  PostgreSQL/SQLite emit `UPDATE target AS t SET … FROM (subquery) AS s WHERE …`.
+  PostgreSQL/SQLite emit `UPDATE target AS t SET … FROM (subquery) AS s WHERE …`;
+  MySQL emits `UPDATE target AS t INNER JOIN <source> AS s ON … SET … [WHERE filter]`
+  and needs no staging table, so the XA limit of `Bulk-Update.md` does not apply.
+- **MySQL:** MySQL has no schemas. With the provider default `SchemaBehavior =
+  MySqlSchemaBehavior.Throw`, a target table with a schema throws
+  `NotSupportedException` before the statement runs; set `SchemaBehavior` to `Ignore`
+  or `Translate`, or remove the schema. A captured date or time value keeps the
+  fractional seconds of a column type such as `datetime(6)`. `EF.Parameter(list)` in
+  the source query fails in the MySQL provider (Microting) with "Expression '@ids' in
+  the SQL tree does not have a type mapping assigned."; use a captured list or a
+  collection parameter.
 - Returns `Task<int>` — the number of updated rows (`0` if the filter excludes
   everything).

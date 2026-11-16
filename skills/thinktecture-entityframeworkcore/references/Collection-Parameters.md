@@ -18,12 +18,14 @@ JSON parameter**; there is **no `CREATE TABLE`, no bulk insert, and no disposal*
 > parameter regardless of list size, giving stable plans for large or reused
 > lists.
 
-**SQL Server + PostgreSQL only.** SQLite is **not** supported — SQLite consumers
-should use **Temp Tables** (`Temp-Tables.md`) instead. SQL Server requires JSON
-support (SQL Server 2016+ / Azure SQL).
+**SQL Server, PostgreSQL and MySQL only.** SQLite is **not** supported — SQLite
+consumers should use **Temp Tables** (`Temp-Tables.md`) instead. SQL Server requires
+JSON support (SQL Server 2016+ / Azure SQL). MySQL requires `JSON_TABLE` (MySQL
+8.0.4+); the registration throws `InvalidOperationException` for an older configured
+server version.
 
-**Enable:** `AddCollectionParameterSupport()` (on the `UseSqlServer` / `UseNpgsql`
-sub-builder).
+**Enable:** `AddCollectionParameterSupport()` (on the `UseSqlServer` / `UseNpgsql` /
+`UseMySql` sub-builder).
 **Namespace:** `using Thinktecture;`
 
 ## Enabling support
@@ -36,10 +38,13 @@ services.AddDbContext<MyDbContext>(builder => builder
    .UseSqlServer(connectionString, sql => sql.AddCollectionParameterSupport())
    // PostgreSQL
    // .UseNpgsql(connectionString, npgsql => npgsql.AddCollectionParameterSupport())
+   // MySQL
+   // .UseMySql(connectionString, serverVersion, mySql => mySql.AddCollectionParameterSupport())
 );
 ```
 
-Both providers expose the same signature:
+SQL Server and PostgreSQL expose the same signature; MySQL has no
+`useDeferredSerialization`:
 
 ```csharp
 // SQL Server
@@ -57,6 +62,13 @@ NpgsqlDbContextOptionsBuilder AddCollectionParameterSupport(
    bool addCollectionParameterSupport = true,
    bool configureCollectionParametersForPrimitiveTypes = true,
    bool useDeferredSerialization = false);
+
+// MySQL
+MySqlDbContextOptionsBuilder AddCollectionParameterSupport(
+   this MySqlDbContextOptionsBuilder builder,
+   JsonSerializerOptions? jsonSerializerOptions = null,
+   bool addCollectionParameterSupport = true,
+   bool configureCollectionParametersForPrimitiveTypes = true);
 ```
 
 - `jsonSerializerOptions` — pass your own `System.Text.Json` options (custom
@@ -219,7 +231,7 @@ builder.UseSqlServer(conn, sql => sql.AddCollectionParameterSupport(jsonOptions)
 
 ## Notes & pitfalls
 
-- **SQL Server + PostgreSQL only.** No SQLite support — use **Temp Tables** there.
+- **SQL Server, PostgreSQL and MySQL only.** No SQLite support — use **Temp Tables** there.
 - **Keep `applyDistinct: true`** (the default). It produces far better execution
   plans; only set `false` when you genuinely need duplicate rows.
 - **Complex types must be registered** via `ConfigureComplexCollectionParameter<T>()`
@@ -233,5 +245,14 @@ builder.UseSqlServer(conn, sql => sql.AddCollectionParameterSupport(jsonOptions)
 - **Reuse the returned `IQueryable<T>`** freely within the same `DbContext`; it's
   just a query, there's nothing to dispose (unlike a temp table reference).
 - Behind the scenes: the collection becomes one JSON parameter, expanded by
-  `OPENJSON` (SQL Server) or PostgreSQL's JSON functions — hence the single,
-  cache-friendly parameter regardless of list size.
+  `OPENJSON` (SQL Server), PostgreSQL's JSON functions or `JSON_TABLE` (MySQL) —
+  hence the single, cache-friendly parameter regardless of list size.
+- **MySQL `JSON_TABLE`:** every column uses `PATH '…' ERROR ON ERROR`, so a value that
+  does not fit the column type raises an error (3156, 3666 or 3669) instead of NULL; a
+  JSON `null` and a missing property stay NULL. `decimal`, `TimeSpan` and `DateTime`
+  are serialized as strings, because `JSON_TABLE` reads numbers as DOUBLE and rejects
+  the .NET formats. The string columns get the charset and collation of the model;
+  a database with another collation needs the same collation in the model, otherwise
+  comparisons fail with error 1267. A `Guid` collection with `GuidFormat=Binary16`
+  raises error 3669. `EF.Parameter(list)` is not supported by the MySQL provider
+  (Microting).

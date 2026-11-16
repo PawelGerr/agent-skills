@@ -5,7 +5,9 @@ Use SQL window functions (`OVER (...)`) directly inside a LINQ projection via
 `Min`, `Max`). The `OVER` clause is built fluently with
 `EF.Functions.PartitionBy(...)` and `EF.Functions.OrderBy(...)`.
 
-**Enable:** `AddWindowFunctionsSupport()` in `UseSqlServer/UseNpgsql/UseSqlite`.
+**Enable:** `AddWindowFunctionsSupport()` in `UseSqlServer/UseNpgsql/UseMySql/UseSqlite`.
+MySQL needs version 8.0 or later; the registration throws `InvalidOperationException`
+for an older configured server version.
 **Namespace:** `using Thinktecture;` (plus the usual `Microsoft.EntityFrameworkCore` for `EF`).
 
 ## Building the `OVER` clause
@@ -59,7 +61,7 @@ var top = await ctx.Products
 
 `RowNumber` supports up to **16** partition columns.
 
-## Windowed aggregates — SQL Server & PostgreSQL
+## Windowed aggregates — SQL Server, PostgreSQL & MySQL
 
 ```csharp
 // AVG(Price) OVER (PARTITION BY Category)
@@ -93,6 +95,7 @@ an order-by clause. They are **not available on SQLite** — SQLite supports onl
 |----------|:-----------:|:----------:|-----------|
 | SQL Server | `long` | **required** | `NTile(buckets, orderBy)`, `NTile(buckets, partition…, orderBy)` |
 | PostgreSQL | `int` | optional | also `NTile(buckets)`, `NTile(buckets, partition…)` |
+| MySQL | `int` | optional | also `NTile(buckets)`, `NTile(buckets, partition…)` |
 | SQLite | `int` | optional | also `NTile(buckets)`, `NTile(buckets, partition…)` |
 
 ```csharp
@@ -101,7 +104,7 @@ var buckets = await ctx.Products
    .Select(p => new { p.Name, Quartile = EF.Functions.NTile(4, EF.Functions.OrderBy(p.Price)) })
    .ToListAsync();
 
-// PostgreSQL / SQLite — ORDER BY optional, returns int
+// PostgreSQL / MySQL / SQLite — ORDER BY optional, returns int
 var pgBuckets = await ctx.Products
    .Select(p => new { p.Name, Bucket = EF.Functions.NTile(4, p.Category) })
    .ToListAsync();
@@ -116,16 +119,19 @@ var pgBuckets = await ctx.Products
 - **Partition-column limits:** `RowNumber` supports up to **16** partition
   columns; `NTile` and the aggregates support up to **5**.
 - **SQLite supports only `RowNumber` and `NTile`** — the windowed aggregates
-  (`Sum`/`Average`/`Min`/`Max`) are SQL Server & PostgreSQL only. On SQLite,
+  (`Sum`/`Average`/`Min`/`Max`) are SQL Server, PostgreSQL & MySQL only. On SQLite,
   compute the aggregate with a correlated subquery or in application code, or run
-  the query on SQL Server/PostgreSQL for native windowed aggregates.
+  the query on SQL Server/PostgreSQL/MySQL for native windowed aggregates.
 - **`Min`/`Max` over a `Guid` column just work on PostgreSQL — no workaround needed.**
   PostgreSQL has no native `max(uuid)`/`min(uuid)`, but the provider transparently
   rewrites it to `min(col::text)::uuid` / `max(col::text)::uuid`. This applies to
   **both** the windowed `EF.Functions.Min`/`Max` and the regular `GroupBy().Min`/`Max`
   over a `Guid`-mapped `uuid` column; results match `uuid` ordering. Do **not** avoid
   `Guid` in `Min`/`Max` or hand-roll a `::text` cast — it is automatic. (SQL Server and
-  SQLite handle `Guid` `Min`/`Max` natively.)
+  SQLite handle `Guid` `Min`/`Max` natively; MySQL stores a `Guid` as `char(36)` and
+  compares it as text without a cast.)
+- **MySQL `ROW_NUMBER()`** returns `BIGINT UNSIGNED`; the library emits
+  `CAST(ROW_NUMBER() OVER (...) AS signed)`, so `RowNumber` stays `long`.
 - `RowNumber` is `long`; `NTile` is `long` on SQL Server but `int` on
-  PostgreSQL/SQLite — match your DTO property type accordingly.
+  PostgreSQL/MySQL/SQLite — match your DTO property type accordingly.
 - On SQL Server, `NTile` and ordered aggregates **require** an `OrderBy` clause.

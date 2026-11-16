@@ -1,7 +1,8 @@
 # Aggregate Functions (GROUP BY)
 
-PostgreSQL-only GROUP BY aggregate helpers exposed via `EF.Functions`. Require `using Thinktecture;`.
-**Always available** on the PostgreSQL provider — no setup/feature flag.
+GROUP BY aggregate helpers for PostgreSQL and MySQL, exposed via `EF.Functions`. Require `using Thinktecture;`.
+**Always available** on the PostgreSQL and MySQL providers — no setup/feature flag.
+PostgreSQL: `NpgsqlAggregateDbFunctionsExtensions`; MySQL: `MySqlAggregateDbFunctionsExtensions`.
 
 ## Bitwise aggregates — `bit_or` / `bit_and` / `bit_xor`
 
@@ -36,5 +37,10 @@ GROUP BY o.owner_id
 - **GROUP BY form only** — there is no window (`OVER (...)`) form for these functions.
 - Always call inside `GroupBy(...).Select(...)` passing `g.Select(e => e.Col)` (or `g` directly).
 - `NULL`s are ignored; the result is `NULL` only when every value in the group is `NULL`.
-- No cast is emitted; the input type is preserved and mapped back to your CLR type.
-- PostgreSQL only. Calling these on SQL Server / SQLite will not translate.
+- PostgreSQL: no cast is emitted; the input type is preserved and mapped back to your CLR type.
+- MySQL: `BIT_OR`/`BIT_AND`/`BIT_XOR` return `BIGINT UNSIGNED`, so the library casts the
+  result back to the input type, and a `CASE` returns `NULL` for a group without non-`NULL`
+  values (MySQL itself returns 0 or all bits set). The CLR type round-trips as on PostgreSQL.
+- MySQL: `DISTINCT` is dropped for `BitOr`/`BitAnd` (no effect) and throws
+  `NotSupportedException` for `BitXor`.
+- PostgreSQL and MySQL only. Calling these on SQL Server / SQLite will not translate.

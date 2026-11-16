@@ -3,8 +3,9 @@
 Insert rows that don't exist yet and update the ones that do, in one operation.
 The in-memory collection is pushed into a temp table and merged into the target:
 **SQL Server** uses a `MERGE`, **PostgreSQL** uses `INSERT … ON CONFLICT … DO
-UPDATE`, **SQLite** uses batched `INSERT`/`UPDATE` statements. Returns the number
-of affected rows (inserted + updated). (Owned entity types: only inlined
+UPDATE`, **MySQL** uses `UPDATE … JOIN`, `DELETE` and `INSERT … SELECT` over a
+staging temp table, **SQLite** uses batched `INSERT`/`UPDATE` statements. Returns
+the number of affected rows (inserted + updated). (Owned entity types: only inlined
 ones, and only on SQLite — see the notes below.)
 
 > This page is for upserting a collection you already hold in memory
@@ -12,7 +13,7 @@ ones, and only on SQLite — see the notes below.)
 > update use `Bulk-Update.md`. To update rows from a server-side LINQ query, see
 > `Bulk-Update-from-Query.md`.
 
-**Enable:** `AddBulkOperationSupport()` in `UseSqlServer/UseNpgsql/UseSqlite`.
+**Enable:** `AddBulkOperationSupport()` in `UseSqlServer/UseNpgsql/UseMySql/UseSqlite`.
 **Namespace:** `using Thinktecture;`
 
 ## API
@@ -50,6 +51,7 @@ Only the **options type** differs per provider (all implement
 |----------|--------------|--------------------------|
 | SQL Server | `SqlServerBulkInsertOrUpdateOptions` | `MergeTableHints`, `TempTableOptions` (`BatchSize`, `EnableStreaming`, `BulkCopyTimeout`, `SqlBulkCopyOptions`) |
 | PostgreSQL | `NpgsqlBulkInsertOrUpdateOptions` | `ConflictDoNothing`, `TempTableOptions` |
+| MySQL | `MySqlBulkInsertOrUpdateOptions` | `CommandTimeout`, `MaxParametersPerStatement` (fill of the staging table) |
 | SQLite | `SqliteBulkInsertOrUpdateOptions` | `AutoIncrementBehavior` |
 
 ## Examples
@@ -105,6 +107,13 @@ await ctx.BulkInsertOrUpdateAsync(products, new SqliteBulkInsertOrUpdateOptions
    KeyProperties         = IEntityPropertiesProvider.Include<Product>(p => p.Id),
    AutoIncrementBehavior = SqliteAutoIncrementBehavior.KeepValueAsIs,
 });
+
+// MySQL — staging table + UPDATE ... JOIN, DELETE, INSERT ... SELECT
+await ctx.BulkInsertOrUpdateAsync(products, new MySqlBulkInsertOrUpdateOptions
+{
+   PropertiesToUpdate = IEntityPropertiesProvider.Include<Product>(p => p.Price),
+   KeyProperties      = IEntityPropertiesProvider.Include<Product>(p => p.Id),
+});
 ```
 
 ### Insert-only (skip the update on conflict)
@@ -156,9 +165,30 @@ supported, see the notes below), so `ForRootEntity` covers the table override.
 - **Insert-only:** set `PropertiesToUpdate = IEntityPropertiesProvider.Empty`
   (all providers) or `ConflictDoNothing = true` (PostgreSQL only).
 - The mechanism differs by provider: SQL Server `MERGE` (entities staged in a temp
-  table), PostgreSQL `INSERT … ON CONFLICT … DO UPDATE`, SQLite batched
-  `INSERT`/`UPDATE`. The return value is the total affected rows (inserted +
-  updated).
+  table), PostgreSQL `INSERT … ON CONFLICT … DO UPDATE`, MySQL three statements
+  over a staging temp table, SQLite batched `INSERT`/`UPDATE`. The return value is
+  the total affected rows (inserted + updated).
+- **MySQL statements:** the staging table is built like in `Bulk-Update.md`. Then
+  (1) `UPDATE target AS d INNER JOIN staging AS s ON <keys> SET …` (skipped when no
+  column is left to update), (2) `DELETE s FROM staging AS s INNER JOIN target AS d
+  ON <keys>`, (3) `INSERT INTO target (…) SELECT … FROM staging AS s ORDER BY
+  s.__ord`. The return value is the matched rows of (1) plus the inserted rows of (3).
+  The input order is kept, because InnoDB checks foreign keys row by row, so a parent
+  before its child works. Without a caller transaction the operation runs in its own
+  transaction.
+- **MySQL default update set:** with `PropertiesToUpdate = null`, all properties except
+  the key properties and the primary key are updated (a deliberate difference to
+  PostgreSQL, which also updates the primary key). An explicit `PropertiesToUpdate`
+  may update the primary key when it is not a key property of the operation.
+- **MySQL generated keys:** several new rows with an `AUTO_INCREMENT` key value 0 get
+  generated ids. For such a key the staging table has no key index, so duplicate ids
+  in the input are not detected. Other duplicate keys raise `MySqlException` 1062,
+  except for a key with a NULL part or a TEXT/BLOB/JSON key (see `Bulk-Update.md`).
+- **MySQL limits:** an existing row that is updated to reference a new row of the same
+  input fails with error 1452 (the UPDATE runs before the INSERT); a concurrent insert
+  of the same key between UPDATE and INSERT fails with error 1062; when the INSERT
+  fails inside a caller transaction, the UPDATE stays in that transaction. XA
+  transactions, schemas and owned types behave like in `Bulk-Update.md`.
 - The table override only changes the **target** table; column names are still
   resolved from the EF Core model.
 - Override tables via `TableNameProvider` (`IBulkOperationTableNameProvider.GetTableName(IEntityType)`
@@ -190,6 +220,9 @@ supported, see the notes below), so `ForRootEntity` covers the table override.
   - SQL Server / PostgreSQL: not supported for any owned kind (inlined, separate
     `OwnsOne`, `OwnsMany`). Throws `NotSupportedException` ("Temp tables don't support
     owned entities.") before the target table is written.
+  - MySQL: not supported for any owned kind. Throws `NotSupportedException` before the
+    first statement: "MySQL bulk update and upsert do not support owned entities mapped
+    to separate tables." or "Temp tables don't support owned entities." (inlined).
   - SQLite: inlined `OwnsOne` works. Separate `OwnsOne` and `OwnsMany` throw
     `NotSupportedException` ("The owned type property '…' is selected for bulk-insert-or-update but
     there are no properties for performing the update.") before the target table is

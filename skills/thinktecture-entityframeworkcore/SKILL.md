@@ -6,8 +6,8 @@ description: >-
   insert/update from a query, temp tables, collection parameters, window
   functions (RowNumber / NTile / aggregates), table hints, nested transactions,
   truncate, multi-tenant databases, runtime schema changes, or migration helpers
-  (include columns, clustered PK, IF [NOT] EXISTS) on SQL Server, PostgreSQL, or
-  SQLite.
+  (include columns, clustered PK, IF [NOT] EXISTS) on SQL Server, PostgreSQL,
+  MySQL, or SQLite.
 ---
 
 # Thinktecture.EntityFrameworkCore
@@ -36,6 +36,7 @@ Install **one** provider package. Each one transitively pulls in the shared
 |----------|---------------|----------|
 | SQL Server | `Thinktecture.EntityFrameworkCore.SqlServer` | `…BulkOperations` → `…Relational` + `Microsoft.EntityFrameworkCore.SqlServer` |
 | PostgreSQL | `Thinktecture.EntityFrameworkCore.PostgreSQL` | `…BulkOperations` → `…Relational` + `Npgsql.EntityFrameworkCore.PostgreSQL` |
+| MySQL (Microting; MariaDB is not tested) | `Thinktecture.EntityFrameworkCore.MySql` | `…BulkOperations` → `…Relational` + `Microting.EntityFrameworkCore.MySql` |
 | SQLite | `Thinktecture.EntityFrameworkCore.Sqlite` | `…Sqlite.Core` → `…BulkOperations` → `…Relational` + `Microsoft.EntityFrameworkCore.Sqlite` |
 
 ---
@@ -43,7 +44,7 @@ Install **one** provider package. Each one transitively pulls in the shared
 ## 2. Setup — enable the features you use
 
 Features are **opt-in**. You enable them on the provider's options builder inside
-`UseSqlServer` / `UseNpgsql` / `UseSqlite`, or on the outer
+`UseSqlServer` / `UseNpgsql` / `UseMySql` / `UseSqlite`, or on the outer
 `DbContextOptionsBuilder` for the provider-agnostic ones. **A feature that is not
 enabled here will throw or silently fail at the call site** — this is the #1
 consumer mistake.
@@ -62,23 +63,34 @@ services.AddDbContext<MyDbContext>(builder => builder
 
 ### Feature-flag → provider availability
 
-| Options-builder method | SQL Server | PostgreSQL | SQLite | Enables |
-|------------------------|:---:|:---:|:---:|---------|
-| `AddBulkOperationSupport()` | ✔ | ✔ | ✔ | Bulk insert/update/upsert, temp tables, truncate |
-| `AddWindowFunctionsSupport()` | ✔ | ✔ | ✔ ² | `EF.Functions.RowNumber/NTile/…` |
-| `AddCollectionParameterSupport()` | ✔ | ✔ | — | Scalar/JSON collection parameters |
-| `AddTableHintSupport()` | ✔ | — | — | `query.WithTableHints(…)` |
-| `AddTenantDatabaseSupport<TFactory>()` | ✔ | — | — | Per-tenant database names |
-| `AddNestedTransactionSupport()` ¹ | ✔ | ✔ | ✔ | Virtual nested transactions |
-| `AddSchemaRespectingComponents()` ¹ | ✔ | ✔ | ✔ | Change default schema at runtime |
-| `UseThinktecture{Provider}MigrationsSqlGenerator()` | ✔ | ✔ | — | Migration helpers (include cols, clustered PK, IF [NOT] EXISTS) |
+| Options-builder method | SQL Server | PostgreSQL | MySQL | SQLite | Enables |
+|------------------------|:---:|:---:|:---:|:---:|---------|
+| `AddBulkOperationSupport()` | ✔ | ✔ | ✔ ³ | ✔ | Bulk insert/update/upsert, temp tables, truncate |
+| `AddWindowFunctionsSupport()` | ✔ | ✔ | ✔ | ✔ ² | `EF.Functions.RowNumber/NTile/…` |
+| `AddCollectionParameterSupport()` | ✔ | ✔ | ✔ | — | Scalar/JSON collection parameters |
+| `AddTableHintSupport()` | ✔ | — | — | — | `query.WithTableHints(…)` |
+| `AddTenantDatabaseSupport<TFactory>()` | ✔ | — | — | — | Per-tenant database names |
+| `AddNestedTransactionSupport()` ¹ | ✔ | ✔ | ✔ | ✔ | Virtual nested transactions |
+| `AddSchemaRespectingComponents()` ¹ | ✔ | ✔ | ✔ ⁴ | ✔ | Change default schema at runtime |
+| `UseThinktecture{Provider}MigrationsSqlGenerator()` | ✔ | ✔ | — | — | Migration helpers (include cols, clustered PK, IF [NOT] EXISTS) |
 
 ¹ Provider-agnostic — call on the outer `DbContextOptionsBuilder`, not the
 provider sub-builder.
 
 ² On **SQLite**, window functions are limited to `RowNumber` and `NTile`; the
-windowed aggregates (`Sum`/`Average`/`Min`/`Max`) are **SQL Server & PostgreSQL
-only**.
+windowed aggregates (`Sum`/`Average`/`Min`/`Max`) are available on **SQL Server,
+PostgreSQL and MySQL** only.
+
+³ On **MySQL**, the registration also decides the insert path of every bulk
+operation: `AddBulkOperationSupport(useBulkCopy: false, maxParametersPerStatement: 5_000)`.
+The default is multi-row `INSERT` statements with at most `maxParametersPerStatement`
+parameters (1 to 65,535). `useBulkCopy: true` uses `MySqlBulkCopy`, which needs
+`AllowLoadLocalInfile=true` in the connection string and `local_infile=ON` on the
+server (→ references/Bulk-Insert.md).
+
+⁴ MySQL has no schemas. The provider option `SchemaBehavior` decides what happens
+with a schema; with the default `Throw`, the bulk operations of this library throw
+`NotSupportedException` for a table with a schema (→ references/Runtime-Schema.md).
 
 `AddBulkOperationSupport()` and `AddCollectionParameterSupport()` take a
 `configureTempTablesForPrimitiveTypes` / `configureCollectionParametersForPrimitiveTypes`
@@ -156,8 +168,9 @@ Source of the rows?
     └─ Update .................... dbSet.BulkUpdateAsync(sourceQuery, …)    → references/Bulk-Update-from-Query.md
 ```
 
-- **Bulk from data** (`SqlBulkCopy` / COPY / batched INSERT) is the fastest way
-  to push a large in-memory collection into the database.
+- **Bulk from data** (`SqlBulkCopy` / COPY / batched INSERT; MySQL: multi-row
+  INSERT or `MySqlBulkCopy`) is the fastest way to push a large in-memory
+  collection into the database.
 - **Bulk from query** keeps everything server-side
   (`INSERT … SELECT …` / `UPDATE … FROM …`) — use it when the source rows come
   from the database itself; no data travels to the app and back. Since 10.6.0 the
@@ -197,7 +210,10 @@ Use the dedicated **`TruncateTableAsync<T>()`** (→ `Truncate-Table.md`), not
 `ExecuteDeleteAsync()` — truncate is dramatically faster and resets identity.
 Caveats: on **SQL Server**, `TRUNCATE` fails if the table is referenced by a
 foreign key; on **PostgreSQL**, pass `cascade: true` to truncate an
-FK-referenced table; on **SQLite** it falls back to `DELETE FROM`.
+FK-referenced table; on **SQLite** it falls back to `DELETE FROM`. On **MySQL**,
+`TRUNCATE` fails for an FK-referenced table (error 1701) and commits the current
+transaction implicitly, so `TruncateTableAsync<T>()` throws inside a transaction;
+`TruncateTableAsync<T>(throwOnTransaction: false)` truncates and commits.
 
 ---
 
@@ -212,8 +228,8 @@ FK-referenced table; on **SQLite** it falls back to `DELETE FROM`.
 | Expecting `BulkInsertAsync(query, …)` to take a `List<T>` | Wrong overload / compile error | `DbContext.BulkInsertAsync(collection)` vs `DbSet.BulkInsertAsync(IQueryable source, map)` are different APIs (§4) |
 | Forgetting `using Thinktecture;` | Extension methods not found | Add the single `using Thinktecture;` |
 | Window function used directly in `Where` | EF cannot translate / client evaluation | Project the window result, call `.AsSubQuery()`, then `Where` on it (→ references/Window-Functions.md) |
-| Windowed aggregate on SQLite | `Sum`/`Average`/`Min`/`Max` fail to translate | SQLite supports only `RowNumber`/`NTile`; compute the aggregate with a correlated subquery or in application code, or run on SQL Server/PostgreSQL for native windowed aggregates |
-| Owned types in bulk **update**/**upsert** | SQL Server/PostgreSQL: `NotSupportedException` ("Temp tables don't support owned entities"); SQLite upsert with owned types in separate tables: `NotSupportedException` ("…no properties for performing the update") | Bulk insert supports owned entities on all providers. SQLite bulk update supports all owned kinds, SQLite upsert only inlined ones. Otherwise update those columns via native `ExecuteUpdateAsync`, or flatten the owned type into scalar properties (→ references/Bulk-Update.md, references/Bulk-Insert-or-Update.md) |
+| Windowed aggregate on SQLite | `Sum`/`Average`/`Min`/`Max` fail to translate | SQLite supports only `RowNumber`/`NTile`; compute the aggregate with a correlated subquery or in application code, or run on SQL Server/PostgreSQL/MySQL for native windowed aggregates |
+| Owned types in bulk **update**/**upsert** | SQL Server/PostgreSQL/MySQL: `NotSupportedException` ("Temp tables don't support owned entities"; MySQL for separate tables: "MySQL bulk update and upsert do not support owned entities mapped to separate tables."); SQLite upsert with owned types in separate tables: `NotSupportedException` ("…no properties for performing the update") | Bulk insert supports owned entities on all providers. SQLite bulk update supports all owned kinds, SQLite upsert only inlined ones. Otherwise update those columns via native `ExecuteUpdateAsync`, or flatten the owned type into scalar properties (→ references/Bulk-Update.md, references/Bulk-Insert-or-Update.md) |
 | Overriding the table with `TableName`/`Schema` or a `ForRootEntity*` factory when owned types are mapped to separate tables | `InvalidOperationException` ("override the table of the root entity only"); the obsolete `TableName`/`Schema` also raise CS0618 | Set `TableNameProvider` instead (`IBulkOperationTableNameProvider.Create(t => ...)` or an own implementation); it is called for the root entity type and for every separately mapped owned type (→ references/Bulk-Insert.md) |
 | Replacing the obsolete `TableName = "X"` by `ForRootEntity("X")` | The schema of the EF Core model is dropped and the operation writes to the database default schema | `ForRootEntityWithDefaultSchema("X")` keeps the model schema; `ForRootEntityWithDefaultName(schema)` replaces `Schema` alone; `ForRootEntity(name, schema)` replaces both; for a temp table entity use `ForRootEntity(name, schema)`, because `ForRootEntityWithDefaultSchema` throws there (→ references/Bulk-Insert.md) |
 | Query-based `Set`/`Map` target selector through a member that is not a complex property (e.g. a navigation) | `NotSupportedException` ("The member '…' is not a complex property of '…'") | Select a property of the entity or a member through `ComplexProperty` members only (→ references/Bulk-Update-from-Query.md, references/Bulk-Insert-from-Query.md) |
@@ -226,28 +242,41 @@ FK-referenced table; on **SQLite** it falls back to `DELETE FROM`.
 | Query-based `Set`/`Map` of a single member whose value is a member access on a conditional or coalesce over complex values (e.g. `.Set(e => e.Boundary.Lower, (e, s) => (boundary ?? s.Boundary).Lower)`) | `InvalidOperationException` ("Could not translate value expression") when the captured branch is selected | Write the conditional per member (`boundary == null ? s.Boundary.Lower : boundary.Lower`), or set the whole complex property; a conditional or a coalesce for a whole complex property is supported (→ references/Bulk-Update-from-Query.md) |
 | Query-based `Set`/`Map` value or `filter` with `ids.Contains(f.Id, comparer)` (a comparer argument together with a column) | `InvalidOperationException` ("Could not translate filter expression" / "Could not translate value expression") | Drop the comparer: `ids.Contains(f.Id)` renders `IN (...)`. A comparer works only in a subtree without `e`/`f`, which is evaluated on the client (`ids.Contains(3, comparer)`) (→ references/Bulk-Update-from-Query.md, references/Bulk-Insert-from-Query.md) |
 | Lambda over a captured collection that uses the lambda parameter `e`/`f` (e.g. `items.Where(i => i.Id == f.Id).Any()`) | EF Core `InvalidOperationException` ("... could not be translated ...") | Keep `e`/`f` outside the lambda (`items.Select(i => i.Id).Contains(f.Id)` renders `IN (...)`), or join a temp table / use a collection parameter in the source query (→ references/Bulk-Update-from-Query.md, references/Bulk-Insert-from-Query.md, references/Temp-Tables.md) |
-| Truncating an FK-referenced table | `TRUNCATE` fails (SQL Server) | Remove/disable the FK, or use PostgreSQL `cascade: true`; SQLite uses `DELETE FROM` and is unaffected |
+| Truncating an FK-referenced table | `TRUNCATE` fails (SQL Server; MySQL error 1701) | Remove/disable the FK, or use PostgreSQL `cascade: true`; SQLite uses `DELETE FROM` and is unaffected |
+| MySQL `TruncateTableAsync<T>()` inside a transaction (also a `TransactionScope`) | `InvalidOperationException` ("TRUNCATE TABLE commits the current transaction in MySQL. …") | Complete the transaction first, or call `TruncateTableAsync<T>(throwOnTransaction: false)`, which commits the transaction implicitly; pass the argument by name when the PostgreSQL package is referenced as well (CS0121) (→ references/Truncate-Table.md) |
+| MySQL table with a schema (model schema or `TableNameProvider`) while the provider option `SchemaBehavior` is `Throw` (the default) | `NotSupportedException` ("… but MySQL has no schemas. Set 'SchemaBehavior' in 'UseMySql' …") before the first statement | Remove the schema, or set `SchemaBehavior` to `MySqlSchemaBehavior.Ignore` or `Translate` (→ references/Bulk-Insert.md, references/Runtime-Schema.md) |
+| MySQL bulk update/upsert inside a `TransactionScope` with `UseXaTransactions=true` (the MySqlConnector default) | `NotSupportedException` ("Bulk update and upsert cannot run inside an XA transaction …"), inner `MySqlException` 4091 | Set `UseXaTransactions=false`, use a `DbContext` transaction, or set `xa_detach_on_prepare=OFF` on the server (→ references/Bulk-Update.md) |
+| MySQL `useBulkCopy: true` without `AllowLoadLocalInfile=true`, or bulk copy rows with warnings | `NotSupportedException` ("… requires 'AllowLoadLocalInfile=true' …"); `InvalidOperationException` ("MySqlBulkCopy inserted n of m rows. …") | Add `AllowLoadLocalInfile=true` and enable `local_infile` on the server; fix the values that MySQL truncates or rejects (→ references/Bulk-Insert.md) |
+| MySQL `maxParametersPerStatement` / `MaxParametersPerStatement` outside 1 to 65,535 | `ArgumentOutOfRangeException` | Use a value between 1 and 65,535 (default 5,000) (→ references/Bulk-Insert.md) |
+| Duplicate keys in the input of a MySQL bulk update/upsert | `MySqlException` 1062 (with bulk copy: "… only n were inserted"); not detected for a NULL key part, a TEXT/BLOB/JSON key, or an AUTO_INCREMENT key in upsert | Deduplicate the input before the call (→ references/Bulk-Update.md) |
+| MySQL upsert that updates an existing row to reference a new row of the same input | `MySqlException` 1452 (foreign key), because the UPDATE runs before the INSERT | Upsert the referenced rows in an earlier call (→ references/Bulk-Insert-or-Update.md) |
+| MySQL temp table or collection parameter joined to a table with another collation than the model | `MySqlException` 1267 ("Illegal mix of collations") | Configure the collation of the database in the model (`modelBuilder.UseCollation(...)` or per entity/property) (→ references/Temp-Tables.md) |
+| MySQL temp table referenced twice in one statement (self-join, `EXISTS`, `UNION`) | `MySqlException` 1137 ("Can't reopen table") | Split the query, or copy the rows into a second temp table (→ references/Temp-Tables.md) |
 | `IfNotExists()`/`IfExists()` on `CreateIndex`/`DropIndex` of a SQL Server full-text index | `NotSupportedException` during SQL generation | Omit the check for full-text indexes; a full-text index cannot be found by its name (→ references/Migrations.md) |
 
 ---
 
 ## 6. Provider feature matrix (quick reference)
 
-| Feature | SQL Server | PostgreSQL | SQLite |
-|---------|:---:|:---:|:---:|
-| Bulk Insert / Update / Upsert | ✔ | ✔ | ✔ |
-| Bulk Insert / Update from Query | ✔ | ✔ | ✔ |
-| Temp Tables | ✔ | ✔ | ✔ |
-| Collection Parameters | ✔ | ✔ | — |
-| Window Functions | ✔ | ✔ | ✔ ¹ |
-| Table Hints | ✔ | — | — |
-| Nested Transactions | ✔ | ✔ | ✔ |
-| Tenant Databases | ✔ | — | — |
-| Truncate Table | ✔ | ✔ | ✔ |
-| Runtime Schema Change | ✔ | ✔ | ✔ |
+| Feature | SQL Server | PostgreSQL | MySQL | SQLite |
+|---------|:---:|:---:|:---:|:---:|
+| Bulk Insert / Update / Upsert | ✔ | ✔ | ✔ | ✔ |
+| Bulk Insert / Update from Query | ✔ | ✔ | ✔ | ✔ |
+| Temp Tables | ✔ | ✔ | ✔ | ✔ |
+| Collection Parameters | ✔ | ✔ | ✔ | — |
+| Window Functions | ✔ | ✔ | ✔ | ✔ ¹ |
+| Bitwise Aggregates (`BitOr`/`BitAnd`/`BitXor`) | — | ✔ | ✔ | — |
+| Table Hints | ✔ | — | — | — |
+| Nested Transactions | ✔ | ✔ | ✔ | ✔ |
+| Tenant Databases | ✔ | — | — | — |
+| Truncate Table | ✔ | ✔ | ✔ | ✔ |
+| Runtime Schema Change | ✔ | ✔ | ✔ ² | ✔ |
+| Migrations `IfExists()`/`IfNotExists()` | ✔ | ✔ | — | — |
 
 ¹ SQLite window functions are limited to `RowNumber`/`NTile` — see the §2
 footnote for details.
+
+² MySQL has no schemas; see footnote ⁴ in §2.
 
 For version-accurate documentation snippets you can also use the **Context7
 MCP** server with library id `/pawelgerr/thinktecture.entityframeworkcore`.
