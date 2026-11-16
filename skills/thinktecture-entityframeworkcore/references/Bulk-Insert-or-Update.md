@@ -216,8 +216,10 @@ supported, see the notes below), so `ForRootEntity` covers the table override.
   and both by `ForRootEntity("X", "s")`; `ForRootEntity("X")` drops the model schema.
   `TableName` alone on a temp table entity uses `entityType.GetSchema()`, but
   `ForRootEntityWithDefaultSchema` throws for it; use `ForRootEntity(tableName, schema)` there.
-  No transaction is added by the library; atomicity is the responsibility of the caller's
-  transaction.
+  On SQL Server and PostgreSQL no transaction is added by the library. SQLite starts a
+  transaction for performance when none is active, but do not rely on it for atomicity.
+  Atomicity is the responsibility of the caller's transaction. MySQL starts its own
+  transaction when the caller has none.
 - Complex types (`ComplexProperty`, class or struct, nested allowed), also
   nullable (optional) ones, are written like `SaveChanges`: a `null` value writes
   NULL into every member column, and the discriminator column of
