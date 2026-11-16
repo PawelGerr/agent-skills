@@ -161,9 +161,18 @@ services.AddDbContext<AppDbContext>(b => b
   `OwnedNavigationBuilder` or `ComplexPropertyBuilder`, and `HasThinktectureValueConverter` on a
   `ComplexTypePropertyBuilder` or `PrimitiveCollectionBuilder` (e.g. a `List<MyValueObject>` column).
 - **The package must match the EF Core major version.** `…EntityFrameworkCore11` needs .NET 11, because
-  EF Core 11 needs it. An older package with EF Core 11 restores without a warning;
-  `UseThinktectureValueConverters()` then throws `TypeLoadException` (`IPropertyElementTypeChangedConvention`)
-  when EF Core builds the model. The other registration levels are not tested with that combination.
+  EF Core 11 needs it. Since 10.7.0 each package depends on one EF Core major only
+  (`Microsoft.EntityFrameworkCore` and `.Relational`; previews and release candidates of the next major
+  are excluded). Symptoms of a package with a newer EF Core major: restore error NU1107 (version
+  conflict) for one of the two packages; warning NU1608 that names the Thinktecture package, when the
+  project references the EF Core package directly; compiler error CS0012 for assembly
+  `Microsoft.EntityFrameworkCore` after a restore without a message, with CPM transitive pinning
+  (`CentralPackageTransitivePinningEnabled`) and a `PackageVersion` that pins an EF Core package to
+  version 11 or later. Fix in all three cases: reference the matching package (same API). The NU1107
+  text proposes a direct EF Core reference: never add it, never suppress NU1608, never add the assembly
+  reference that CS0012 proposes. Below 10.7.0 NuGet reports nothing. Reason: an older package with
+  EF Core 11 throws `TypeLoadException` (`IPropertyElementTypeChangedConvention`) from
+  `UseThinktectureValueConverters()` when EF Core builds the model.
 - **Custom / single-column persistence of complex VOs, keyless enums, ad-hoc unions** → use
   `[ObjectFactory<T>(UseWithEntityFramework = true)]` (requires `ToValue()`); see `object-factories.md`.
   `HasCorrespondingConstructor = true` lets EF **bypass validation on DB read** (DB is the source of
