@@ -4,7 +4,7 @@ Attach SQL Server table hints (`NOLOCK`, `UPDLOCK`, `ROWLOCK`, `INDEX(...)`, …
 to the table used by a LINQ query — emitted as `WITH (...)` after the table
 reference.
 
-> **SQL Server only.** There is no PostgreSQL or SQLite equivalent. The method
+> **SQL Server only.** There is no PostgreSQL, MySQL or SQLite equivalent. The method
 > exists on `IQueryable<T>` for every provider, but only the SQL Server provider
 > translates it; the hint values come from the SQL-Server-specific
 > `SqlServerTableHint` type.
@@ -118,7 +118,7 @@ sub-tables of the hinted entity.
 
 ## Notes & pitfalls
 
-- **SQL Server only.** On PostgreSQL/SQLite the call is not translated — don't
+- **SQL Server only.** On PostgreSQL/MySQL/SQLite the call is not translated — don't
   reach for this to get cross-provider locking behavior.
 - **Enable the feature** (`AddTableHintSupport()` in `UseSqlServer`), or the
   hint is not applied.

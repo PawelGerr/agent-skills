@@ -281,9 +281,11 @@ await ctx.Set<Product>().BulkInsertAsync(
 - **MySQL:** MySQL has no schemas. With the provider default `SchemaBehavior =
   MySqlSchemaBehavior.Throw`, a target table with a schema throws
   `NotSupportedException` before the statement runs; set `SchemaBehavior` to `Ignore`
-  or `Translate`, or remove the schema. `EF.Parameter(list)` in the source query fails
-  in the MySQL provider (Microting) with "Expression '@ids' in the SQL tree does not
-  have a type mapping assigned."; use a captured list or a collection parameter.
+  or `Translate`, or remove the schema. `EF.Parameter(list)` does not work with the MySQL provider (Microting 10.0.14), also
+  in a plain EF Core query: without `EnablePrimitiveCollectionsSupport()` it fails with
+  "… Primitive collections support has not been enabled.", with it with "Expression
+  '@ids' in the SQL tree does not have a type mapping assigned."; use a captured list or
+  a collection parameter.
 - For a temp-table source whose row type is registered only via
   `ConfigureTempTableEntity<T>()`, column names resolve correctly because the
   executor also looks the type up under its temp-table name.

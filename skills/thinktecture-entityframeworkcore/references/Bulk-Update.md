@@ -192,12 +192,18 @@ await ctx.BulkUpdateAsync(products, new SqliteBulkUpdateOptions { TableNameProvi
   inserted with the registered insert path (multi-row INSERT or `MySqlBulkCopy`);
   then one `UPDATE target AS d INNER JOIN staging AS s ON <keys> SET …`; the staging
   table is dropped also after an error. `__ord` satisfies `sql_require_primary_key=ON`.
+  The `UPDATE` (and the `DELETE` of the upsert) carries the hint
+  `/*+ SET_VAR(sql_safe_updates = 0) */` against error 1175 under `sql_safe_updates=ON`.
+  MySQL supports the hint from 8.0.3 on; MariaDB and older MySQL versions do not, so
+  there these statements can fail with error 1175 (not tested).
   Without a caller transaction the operation runs in its own transaction.
 - **MySQL result:** the number of matched rows, also of unchanged rows; the provider
   always uses `UseAffectedRows=False`. `ArgumentException` when no non-key column is
   left to update.
 - **MySQL duplicate keys in the input:** `UNIQUE (keys)` raises `MySqlException` 1062
-  (with bulk copy: "… only n were inserted"). Not detected: a key with a NULL part,
+  (with bulk copy: "… only n was/were inserted"). Not detected (a target row that
+  several duplicates match is updated once and counted once; it gets the values of one
+  of them, MySQL does not document which): a key with a NULL part,
   and a TEXT/BLOB/JSON key (no index is possible). A key wider than 3,072 bytes fails
   with error 1071.
 - **MySQL XA:** inside a `TransactionScope` with `UseXaTransactions=true` (the
@@ -210,8 +216,8 @@ await ctx.BulkUpdateAsync(products, new SqliteBulkUpdateOptions { TableNameProvi
   default expression of a staged column that references an unstaged column fails
   with error 1054. A table with a schema throws `NotSupportedException` while the
   provider option `SchemaBehavior` is `Throw` (the default). Not tested: MariaDB,
-  GTID with statement-based binary logging, bulk copy into a table without
-  insertable columns.
+  MySQL below 8.0.19, GTID with statement-based binary logging, bulk copy into a table
+  without insertable columns.
 - The table override only changes the **target** table; column names are still
   resolved from the EF Core model, so the override target must have compatible
   columns.

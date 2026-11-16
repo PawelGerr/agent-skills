@@ -178,12 +178,20 @@ supported, see the notes below), so `ForRootEntity` covers the table override.
   transaction.
 - **MySQL default update set:** with `PropertiesToUpdate = null`, all properties except
   the key properties and the primary key are updated (a deliberate difference to
-  PostgreSQL, which also updates the primary key). An explicit `PropertiesToUpdate`
-  may update the primary key when it is not a key property of the operation.
+  PostgreSQL, which sets the primary key column when `KeyProperties` is another key).
+  An explicit `PropertiesToUpdate` may update the primary key when it is not a key
+  property of the operation.
+- **MySQL keys:** the key columns need no unique index in the target table; the rows are
+  matched by a join, like a `MERGE` on SQL Server.
 - **MySQL generated keys:** several new rows with an `AUTO_INCREMENT` key value 0 get
   generated ids. For such a key the staging table has no key index, so duplicate ids
-  in the input are not detected. Other duplicate keys raise `MySqlException` 1062,
-  except for a key with a NULL part or a TEXT/BLOB/JSON key (see `Bulk-Update.md`).
+  in the input are not detected there: duplicates of an existing id update that row once,
+  duplicates of a new id other than 0 fail with error 1062 at the target key. Other
+  duplicate keys raise `MySqlException` 1062, except for a key with a NULL part or a
+  TEXT/BLOB/JSON key (see `Bulk-Update.md`). Duplicates with a NULL key part that match
+  an existing row update it once; those that match no row are all inserted when the
+  target indexes allow it. A row that several duplicates update gets the values of one
+  of them (MySQL does not document which) and is counted once in the result.
 - **MySQL limits:** an existing row that is updated to reference a new row of the same
   input fails with error 1452 (the UPDATE runs before the INSERT); a concurrent insert
   of the same key between UPDATE and INSERT fails with error 1062; when the INSERT

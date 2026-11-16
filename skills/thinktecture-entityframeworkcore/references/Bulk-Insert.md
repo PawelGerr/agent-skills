@@ -181,8 +181,10 @@ await ctx.BulkInsertAsync(products, new SqlServerBulkInsertOptions { TableNamePr
   and both by `ForRootEntity("X", "s")`; `ForRootEntity("X")` drops the model schema.
   `TableName` alone on a temp table entity uses `entityType.GetSchema()`, but
   `ForRootEntityWithDefaultSchema` throws for it; use `ForRootEntity(tableName, schema)` there.
-  On SQL Server, PostgreSQL and SQLite no transaction is added by the library; atomicity is
-  the responsibility of the caller's transaction. MySQL starts its own transaction, see below.
+  On SQL Server and PostgreSQL no transaction is added by the library. SQLite starts a
+  transaction for performance when none is active, but do not rely on it for atomicity.
+  Atomicity is the responsibility of the caller's transaction. MySQL starts its own
+  transaction when the caller has none, see below.
 - **MySQL multi-row INSERT:** rows per statement = `max(1, MaxParametersPerStatement / columns)`.
   The statement of a full batch is prepared once and executed for every full batch.
   `max_allowed_packet` is not estimated; a statement that is too large fails with the
@@ -193,7 +195,7 @@ await ctx.BulkInsertAsync(products, new SqlServerBulkInsertOptions { TableNamePr
   server. It throws `InvalidOperationException` ("MySqlBulkCopy inserted n of m rows.
   …") for every warning of the level `Warning` or `Error` and for a row count
   difference; a `Note` (e.g. decimal rounding) is ignored. A duplicate key raises
-  `MySqlException` "… only n were inserted"; an exception of the source collection
+  `MySqlException` "… only n was inserted" / "… only n were inserted"; an exception of the source collection
   arrives as `MySqlException` "Error during LOAD DATA LOCAL INFILE" with the original
   as `InnerException`. A `YEAR` column throws `NotSupportedException`.
 - **MySQL transactions:** without a transaction of the caller, the operation runs in

@@ -335,9 +335,11 @@ await ctx.Set<Product>().BulkUpdateAsync(
   MySqlSchemaBehavior.Throw`, a target table with a schema throws
   `NotSupportedException` before the statement runs; set `SchemaBehavior` to `Ignore`
   or `Translate`, or remove the schema. A captured date or time value keeps the
-  fractional seconds of a column type such as `datetime(6)`. `EF.Parameter(list)` in
-  the source query fails in the MySQL provider (Microting) with "Expression '@ids' in
-  the SQL tree does not have a type mapping assigned."; use a captured list or a
-  collection parameter.
+  fractional seconds of a column type such as `datetime(6)`.
+  `EF.Parameter(list)` does not work with the MySQL provider (Microting 10.0.14), also
+  in a plain EF Core query: without `EnablePrimitiveCollectionsSupport()` it fails with
+  "… Primitive collections support has not been enabled.", with it with "Expression
+  '@ids' in the SQL tree does not have a type mapping assigned."; use a captured list or
+  a collection parameter.
 - Returns `Task<int>` — the number of updated rows (`0` if the filter excludes
   everything).

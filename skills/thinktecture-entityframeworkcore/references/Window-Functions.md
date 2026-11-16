@@ -6,8 +6,8 @@ Use SQL window functions (`OVER (...)`) directly inside a LINQ projection via
 `EF.Functions.PartitionBy(...)` and `EF.Functions.OrderBy(...)`.
 
 **Enable:** `AddWindowFunctionsSupport()` in `UseSqlServer/UseNpgsql/UseMySql/UseSqlite`.
-MySQL needs version 8.0 or later; the registration throws `InvalidOperationException`
-for an older configured server version.
+MySQL needs version 8.0 or later; for an older configured server version, the first use
+of the `DbContext` throws `InvalidOperationException`.
 **Namespace:** `using Thinktecture;` (plus the usual `Microsoft.EntityFrameworkCore` for `EF`).
 
 ## Building the `OVER` clause

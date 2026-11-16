@@ -6,7 +6,7 @@ table reference in the generated SQL to `[database].[schema].[table]`
 (or `[database]..[table]` when there is no schema), so reads target the tenant's
 database.
 
-> **SQL Server only.** There is no PostgreSQL or SQLite equivalent.
+> **SQL Server only.** There is no PostgreSQL, MySQL or SQLite equivalent.
 
 > This affects **query** SQL generation (the table prefix in `SELECT`/`JOIN`/
 > `INCLUDE`/views). It does not change the physical connection — all targeted
@@ -137,7 +137,7 @@ If a table has no schema, the prefix uses the `db..table` form, e.g.
 
 ## Notes & pitfalls
 
-- **SQL Server only** — there is no PostgreSQL/SQLite support.
+- **SQL Server only** — there is no PostgreSQL/MySQL/SQLite support.
 - **Database names must be stable per tenant.** Returning different database
   names for the same tenant breaks EF Core's query/plan caching assumptions —
   the docs explicitly require the name not to change for a given tenant.

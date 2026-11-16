@@ -21,8 +21,9 @@ JSON parameter**; there is **no `CREATE TABLE`, no bulk insert, and no disposal*
 **SQL Server, PostgreSQL and MySQL only.** SQLite is **not** supported — SQLite
 consumers should use **Temp Tables** (`Temp-Tables.md`) instead. SQL Server requires
 JSON support (SQL Server 2016+ / Azure SQL). MySQL requires `JSON_TABLE` (MySQL
-8.0.4+); the registration throws `InvalidOperationException` for an older configured
-server version.
+8.0.4+); for an older configured server version, the first use of the `DbContext`
+throws `InvalidOperationException` (EF Core validates the options when it builds the
+service provider).
 
 **Enable:** `AddCollectionParameterSupport()` (on the `UseSqlServer` / `UseNpgsql` /
 `UseMySql` sub-builder).
@@ -254,5 +255,9 @@ builder.UseSqlServer(conn, sql => sql.AddCollectionParameterSupport(jsonOptions)
   the .NET formats. The string columns get the charset and collation of the model;
   a database with another collation needs the same collation in the model, otherwise
   comparisons fail with error 1267. A `Guid` collection with `GuidFormat=Binary16`
-  raises error 3669. `EF.Parameter(list)` is not supported by the MySQL provider
-  (Microting).
+  raises error 3669. A parameter with a `_bin` collation compares case-sensitively
+  with a `_ci` column and cannot use the index of that column. `EF.Parameter(list)` does not work with the MySQL provider (Microting 10.0.14), also
+  in a plain EF Core query: without `EnablePrimitiveCollectionsSupport()` it fails with
+  "… Primitive collections support has not been enabled.", with it with "Expression
+  '@ids' in the SQL tree does not have a type mapping assigned."; use a captured list or
+  a collection parameter.
