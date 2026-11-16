@@ -36,7 +36,7 @@ place before debugging further.
 | MessagePack | `Thinktecture.Runtime.Extensions.MessagePack` | `ThinktectureMessageFormatterResolver.Instance` in a `CompositeResolver` |
 | ASP.NET Core | `Thinktecture.Runtime.Extensions.AspNetCore` | `ThinktectureModelBinderProvider` → MVC `ModelBinderProviders` |
 | OpenAPI | `Thinktecture.Runtime.Extensions.Swashbuckle` | `AddThinktectureOpenApiFilters()` on the service collection |
-| EF Core | `Thinktecture.Runtime.Extensions.EntityFrameworkCore8/9/10` | `UseThinktectureValueConverters()` / `AddThinktectureValueConverters()` |
+| EF Core | `Thinktecture.Runtime.Extensions.EntityFrameworkCore8/9/10/11` | `UseThinktectureValueConverters()` / `AddThinktectureValueConverters()` |
 
 ## JSON
 
@@ -135,7 +135,7 @@ their properties.
 
 ## EF Core
 
-Pick the package matching your EF Core major version: `…EntityFrameworkCore8`, `…9`, or `…10`. Then
+Pick the package matching your EF Core major version: `…EntityFrameworkCore8`, `…9`, `…10`, or `…11`. Then
 register value converters at the broadest scope that fits. Registration levels (broadest → narrowest):
 
 | Level | Extension method | Use when |
@@ -160,6 +160,10 @@ services.AddDbContext<AppDbContext>(b => b
   VOs/enums don't sit directly on the entity: `AddThinktectureValueConverters` on an
   `OwnedNavigationBuilder` or `ComplexPropertyBuilder`, and `HasThinktectureValueConverter` on a
   `ComplexTypePropertyBuilder` or `PrimitiveCollectionBuilder` (e.g. a `List<MyValueObject>` column).
+- **The package must match the EF Core major version.** `…EntityFrameworkCore11` needs .NET 11, because
+  EF Core 11 needs it. An older package with EF Core 11 restores without a warning;
+  `UseThinktectureValueConverters()` then throws `TypeLoadException` (`IPropertyElementTypeChangedConvention`)
+  when EF Core builds the model. The other registration levels are not tested with that combination.
 - **Custom / single-column persistence of complex VOs, keyless enums, ad-hoc unions** → use
   `[ObjectFactory<T>(UseWithEntityFramework = true)]` (requires `ToValue()`); see `object-factories.md`.
   `HasCorrespondingConstructor = true` lets EF **bypass validation on DB read** (DB is the source of

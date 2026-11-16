@@ -360,7 +360,9 @@ pair must surround that declaration, not another partial declaration of the type
   `default` struct, object-shaped members (and `int` + `string` under `JsonSerializerOptions.Web`) are
   ambiguous and throw `JsonException`. Always check that the converter is registered.
 - EF Core 11 rejects a union type without a value converter, with and without the attribute. With a
-  value converter on the property it accepts the type.
+  value converter on the property it accepts the type: `[ObjectFactory<T>(UseWithEntityFramework = true)]`
+  plus the converters of `Thinktecture.Runtime.Extensions.EntityFrameworkCore11` (every registration
+  level); see `framework-integration.md`.
 
 **Thinktecture types and `union` declarations**
 

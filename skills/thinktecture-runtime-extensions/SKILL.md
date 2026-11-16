@@ -102,7 +102,7 @@ Quick discriminators when unsure:
 - **Validation hook:** prefer `ValidateFactoryArguments` (runs only via factory methods) over
   `ValidateConstructorArguments` for Value Objects. Details in `references/value-objects.md`.
 - **Serialization/EF/ASP.NET/Serilog are opt-in via integration packages** (`*.Json`, `*.Newtonsoft`,
-  `*.MessagePack`, `*.EntityFrameworkCore8/9/10`, `*.AspNetCore`, `*.Swashbuckle`, `*.Serilog`). Add the package
+  `*.MessagePack`, `*.EntityFrameworkCore8/9/10/11`, `*.AspNetCore`, `*.Swashbuckle`, `*.Serilog`). Add the package
   and integration is auto-generated; no manual converter wiring. **Verify the relevant integration
   package is referenced** before relying on auto-generated converters — a missing package is the
   usual cause of "I added the attribute but serialization didn't happen." Full registration mechanics
