@@ -71,10 +71,10 @@ arithmetic in one constraint.)
 Reference type parameters as members, including **nested inside constructed types**:
 
 ```csharp
-[Union<TypeParamRef1, string>]
+[AdHocUnion<TypeParamRef1, string>]
 public partial struct Result<T>;                       // T-or-string
 
-[Union<TypeParamRef1, List<TypeParamRef1>>]
+[AdHocUnion<TypeParamRef1, List<TypeParamRef1>>]
 public partial struct SingleOrMany<T>;                 // nested usage
 ```
 
@@ -108,7 +108,7 @@ above.
 backing field (and `Value`) as a generic base:
 
 ```csharp
-[Union<Plain<TypeParamRef1>, Tagged<TypeParamRef1>>(
+[AdHocUnion<Plain<TypeParamRef1>, Tagged<TypeParamRef1>>(
     SingleBackingFieldType = typeof(IContainer<TypeParamRef1>))]
 public partial class Container<T>;   // _obj and Value typed as IContainer<T>, not object
 ```

@@ -6,7 +6,7 @@ patterns.
 
 Two flavors — choose first:
 
-- **Ad-hoc** `[Union<T1,T2>]` / `[AdHocUnion(typeof(T1),typeof(T2))]` — combine *unrelated existing*
+- **Ad-hoc** `[AdHocUnion<T1,T2>]` / `[AdHocUnion(typeof(T1),typeof(T2))]` — combine *unrelated existing*
   types (`string`, `int`, `List<ValidationError>`) into one "one of" type. Up to 5 members. Quick;
   no shared base.
 - **Regular** `[RegularUnion]` — a *closed inheritance hierarchy* you own: an abstract base with nested
@@ -15,9 +15,14 @@ Two flavors — choose first:
 ## Ad-hoc unions
 
 ```csharp
-[Union<string, int>]
+[AdHocUnion<string, int>]
 public partial class TextOrNumber;          // class, struct, or ref struct
 ```
+
+Version rule: check the referenced package version first. `[AdHocUnion<T1, T2>]` exists since 10.7.0.
+Below 10.7.0 write `[Union<T1, T2>]` in every ad-hoc sample of this page, because
+`[AdHocUnion<T1, T2>]` fails there with CS0308 ("The non-generic type 'AdHocUnionAttribute' cannot be
+used with type arguments").
 
 Generated surface:
 
@@ -75,7 +80,7 @@ Smart Enums and Value Objects).
 ```csharp
 using Thinktecture;
 
-[Union<TypeParamRef1, string>]
+[AdHocUnion<TypeParamRef1, string>]
 public partial struct Result<T>;
 
 Result<int> ok  = Result<int>.CreateT(42);   // type-param member → factory/ctor (no conversion op)
@@ -106,7 +111,7 @@ The generated `Value` property is `public` by default. Set `ValueMemberAccessMod
 hide the raw value, exposing members only through `IsX`/`AsX`/`Switch`/`Map`:
 
 ```csharp
-[Union<string, int>(ValueMemberAccessModifier = AccessModifier.Private)]
+[AdHocUnion<string, int>(ValueMemberAccessModifier = AccessModifier.Private)]
 public partial class TextOrNumber;
 ```
 
@@ -121,7 +126,7 @@ to free the `Value` identifier, for example to hand-write your own `Value` prope
 the partial part:
 
 ```csharp
-[Union<string, int>(ValueMemberName = "RawValue")]
+[AdHocUnion<string, int>(ValueMemberName = "RawValue")]
 public partial class TextOrNumber
 {
     public string Value => RawValue?.ToString() ?? string.Empty;  // your own Value, different type
@@ -142,7 +147,7 @@ By default a struct union treats `default(TUnion)`/`new()` as **invalid** (`TTRE
 ```csharp
 public readonly record struct Null;  // stateless "no value" marker
 
-[Union<Null, int>(
+[AdHocUnion<Null, int>(
     T1IsStateless = true,
     DefaultValueHandling = UnionDefaultValueHandling.MapToFirstMember)]
 public partial struct MaybeInt;
@@ -152,7 +157,7 @@ MaybeInt some = 42;                   // IsInt32 == true
 Console.WriteLine(none == new Null()); // True — default equals a constructed T1, hash codes match
 ```
 
-Works for generics via `TypeParamRef1` (`[Union<Null, TypeParamRef1>(...)] public partial struct MaybeOf<T>;`).
+Works for generics via `TypeParamRef1` (`[AdHocUnion<Null, TypeParamRef1>(...)] public partial struct MaybeOf<T>;`).
 
 - **Constraints:** struct union only (a class default is `null` → `TTRESG081`); T1 must be stateless
   (`T1IsStateless = true` → else `TTRESG082`). Only T1 can be the default state — reorder type
@@ -249,7 +254,7 @@ EF Core 11 rejects it without a value converter.
 **Ad-hoc union as a C# union (opt-in)**
 
 ```csharp
-[Union<string, int>]
+[AdHocUnion<string, int>]
 [System.Runtime.CompilerServices.Union]
 public partial struct TextOrNumber;
 
@@ -370,7 +375,7 @@ pair must surround that declaration, not another partial declaration of the type
 - Thinktecture types can be nested in a `partial union` since 10.7.0. A container without `partial`
   is CS0260. A nested type can be a case type of its container.
 - A Thinktecture type can be a case type of a `union`, and a `union` can be a member type of an
-  ad-hoc union (`[Union<Pet, int>]`).
+  ad-hoc union (`[AdHocUnion<Pet, int>]`).
 
 ## Pattern matching: prefer `Switch`/`Map` over native `switch`
 
@@ -425,14 +430,22 @@ Several settings silently force others:
 - Forgetting `partial` (base type for regular unions).
 - Expecting conversion operators for `object`/interface/type-parameter members — use ctor/factory.
 - Serializing an ad-hoc union without an `[ObjectFactory<T>]`.
-- The attribute of a regular union depends on the package version. Check the referenced version of
-  `Thinktecture.Runtime.Extensions`. From 10.7.0 write `[RegularUnion]` in new code: it is the
-  recommended attribute. The non-generic `[Union]` stays supported and generates the same code, so
-  an existing `[Union]` needs no change. The suggestion `TTRESG1002` (Info) carries a code fix that
-  replaces `[Union]` with `[RegularUnion]`; on the command line use
-  `dotnet format analyzers --diagnostics TTRESG1002 --severity info`. Below 10.7.0 write `[Union]`,
-  because `[RegularUnion]` does not exist there. Never put both attributes on one type (`TTRESG066`).
-  `[Union<T1, T2>]` is not affected.
+- The union attributes depend on the package version. Check the referenced version of
+  `Thinktecture.Runtime.Extensions`. From 10.7.0 write `[RegularUnion]` and `[AdHocUnion<T1, T2>]`
+  in new code: they are the recommended attributes. The non-generic `[Union]` and the generic
+  `[Union<T1, T2>]` stay supported and generate the same code, so an existing usage needs no
+  change. The analyzer reports only the suggestion `TTRESG1002` (Info) for them, which does not
+  fail a build, also with `TreatWarningsAsErrors`. To switch, apply the code fix of `TTRESG1002`,
+  whose "fix all" replaces both kinds; on the command line
+  `dotnet format analyzers --diagnostics TTRESG1002 --severity info`. The generated code does not
+  change. The fix does not change `typeof(UnionAttribute<,>)`. Code that reads the attributes by
+  reflection must look for `RegularUnionAttribute` and `AdHocUnionAttribute<,>` after the
+  switch. Without the code fix, replace `[Union<` with `[AdHocUnion<` by search and replace,
+  which is safe. Do not search and replace `[Union]` or `[Union(` without a check of each match,
+  because MessagePack-CSharp has a `[Union(...)]` attribute and .NET 11 has `[Union]`. Below
+  10.7.0 write `[Union]` and `[Union<T1, T2>]`, because the recommended attributes do not exist
+  there (`[AdHocUnion<T1, T2>]` gives CS0308). Never put both attributes of a kind on one type
+  (`TTRESG066` for regular unions, `TTRESG063` for ad-hoc unions).
 - CS0104 on `[Union]` (regular union) when the project targets .NET 11 and the file imports both
   `Thinktecture` and `System.Runtime.CompilerServices`: .NET 11 adds
   `System.Runtime.CompilerServices.UnionAttribute` for native C# 15 unions. Fix: replace `[Union]`
