@@ -331,6 +331,11 @@ await ctx.Set<Product>().BulkUpdateAsync(
   PostgreSQL/SQLite emit `UPDATE target AS t SET … FROM (subquery) AS s WHERE …`;
   MySQL emits `UPDATE target AS t INNER JOIN <source> AS s ON … SET … [WHERE filter]`
   and needs no staging table, so the XA limit of `Bulk-Update.md` does not apply.
+  A source query over the target table must not contain a subquery on the target
+  table, for example `ctx.Customers.Where(c => ctx.Customers.Any(o => o.Score > c.Score))`.
+  MySQL merges the source into the `UPDATE` statement and then rejects the statement
+  with error 1093 ("You can't specify target table ... for update in FROM clause").
+  A source over the target table without such a subquery works.
 - **MySQL:** MySQL has no schemas. With the provider default `SchemaBehavior =
   MySqlSchemaBehavior.Throw`, a target table with a schema throws
   `NotSupportedException` before the statement runs; set `SchemaBehavior` to `Ignore`

@@ -187,6 +187,12 @@ await ctx.BulkInsertAsync(products, new SqlServerBulkInsertOptions { TableNamePr
   transaction when the caller has none, see below.
 - **MySQL multi-row INSERT:** rows per statement = `max(1, MaxParametersPerStatement / columns)`.
   The statement of a full batch is prepared once and executed for every full batch.
+  MySqlConnector keeps a prepared statement on the connection until the connection is
+  reset or closed. With `ConnectionReset=true` (the default), the statements are released
+  when the connection returns to the pool. On a connection that stays open for a long
+  time, or with `ConnectionReset=false`, many bulk inserts into tables with different
+  names can reach the server limit `max_prepared_stmt_count` (16,382 by default,
+  error 1461).
   `max_allowed_packet` is not estimated; a statement that is too large fails with the
   error of MySqlConnector, so lower `MaxParametersPerStatement` in that case.
 - **MySQL bulk copy** (`useBulkCopy: true`) streams the rows. It needs
@@ -196,8 +202,11 @@ await ctx.BulkInsertAsync(products, new SqlServerBulkInsertOptions { TableNamePr
   …") for every warning of the level `Warning` or `Error` and for a row count
   difference; a `Note` (e.g. decimal rounding) is ignored. A duplicate key raises
   `MySqlException` "… only n was inserted" / "… only n were inserted"; an exception of the source collection
-  arrives as `MySqlException` "Error during LOAD DATA LOCAL INFILE" with the original
-  as `InnerException`. A `YEAR` column throws `NotSupportedException`.
+  during streaming (the enumeration, a property getter or a value converter) reaches the
+  caller unchanged, and the connection and the transaction stay usable. The rows before
+  the failing row are already loaded. Without a transaction of the caller, the library
+  rolls back its own transaction. Inside a transaction of the caller, these rows stay in
+  that transaction until the caller rolls it back. A `YEAR` column throws `NotSupportedException`.
   `CommandTimeout` limits the single `LOAD DATA` statement, that is the complete
   insert; on the default INSERT path it limits each statement. With `local_infile=OFF`
   on the server every call fails, and MySqlConnector keeps the data reader of the
@@ -205,7 +214,12 @@ await ctx.BulkInsertAsync(products, new SqlServerBulkInsertOptions { TableNamePr
   on the server before you register bulk copy.
 - **MySQL transactions:** without a transaction of the caller, the operation runs in
   its own transaction; inside a caller transaction or a `TransactionScope` it uses
-  that one.
+  that one. A `TransactionScope` without `TransactionOptions` uses the isolation level
+  `Serializable`, and MySqlConnector applies this level to the MySQL session, also for
+  XA transactions. Therefore all statements inside such a scope run with SERIALIZABLE,
+  which takes more locks. Pass `new TransactionOptions { IsolationLevel =
+  IsolationLevel.ReadCommitted }` or another level to the `TransactionScope` to select
+  the level.
 - **MySQL schema:** MySQL has no schemas. With the provider default
   `SchemaBehavior = MySqlSchemaBehavior.Throw`, a table with a schema (model or
   `TableNameProvider`) throws `NotSupportedException` before the first statement.

@@ -218,5 +218,6 @@ await using var temp = await ctx.BulkInsertIntoTempTableAsync(rows,
   (all columns become the primary key; they must be NOT NULL, a `string` needs
   `HasMaxLength`, and the rows must be distinct), otherwise use an entity with a key.
 - **MySQL details:** a literal default of a TEXT/BLOB/JSON column is written as
-  `DEFAULT (literal)`; an `AUTO_INCREMENT` column of a temp table entity must be part
+  `DEFAULT (literal)`, and a string default value with a line break is written as a
+  quoted literal that contains the line break; an `AUTO_INCREMENT` column of a temp table entity must be part
   of the primary key (`NotSupportedException` otherwise); a temp table has no schema.
