@@ -77,7 +77,7 @@ point must be unique):
 - only one factory with `UseForModelBinding = true` (TTRESG069)
 - no overlapping serialization frameworks across factories (TTRESG070)
 
-## Zero-allocation JSON (.NET 9+)
+## Zero-allocation JSON
 
 `[ObjectFactory<ReadOnlySpan<char>>(UseForSerialization = SerializationFrameworks.SystemTextJson)]`
 lets System.Text.Json transcode UTF-8 JSON directly to a `ReadOnlySpan<char>` and call your
@@ -93,7 +93,7 @@ EF Core value converter or the ASP.NET Core model binder.
 
 - **Keyless Smart Enums** (`[SmartEnum]`): `[ObjectFactory<T>]` is the *only* way to get
   serialization/model binding (no key type to convert from).
-- **String-keyed Smart Enums**: already get zero-alloc JSON on NET9+ automatically; a span factory
+- **String-keyed Smart Enums**: already get zero-alloc JSON automatically; a span factory
   is redundant unless customizing the format.
 - **Value Objects**: works on simple and complex. If `SkipFactoryMethods = true` would suppress
   serialization converters, a factory with `UseForSerialization` re-enables them.

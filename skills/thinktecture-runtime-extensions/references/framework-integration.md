@@ -36,7 +36,7 @@ place before debugging further.
 | MessagePack | `Thinktecture.Runtime.Extensions.MessagePack` | `ThinktectureMessageFormatterResolver.Instance` in a `CompositeResolver` |
 | ASP.NET Core | `Thinktecture.Runtime.Extensions.AspNetCore` | `ThinktectureModelBinderProvider` → MVC `ModelBinderProviders` |
 | OpenAPI | `Thinktecture.Runtime.Extensions.Swashbuckle` | `AddThinktectureOpenApiFilters()` on the service collection |
-| EF Core | `Thinktecture.Runtime.Extensions.EntityFrameworkCore8/9/10/11` | `UseThinktectureValueConverters()` / `AddThinktectureValueConverters()` |
+| EF Core | `Thinktecture.Runtime.Extensions.EntityFrameworkCore9/10/11` | `UseThinktectureValueConverters()` / `AddThinktectureValueConverters()` |
 
 ## JSON
 
@@ -56,7 +56,7 @@ services.AddMvc().AddNewtonsoftJson(o =>
 
 - **Keyed Smart Enums / simple Value Objects** serialize as their key automatically once a package is
   referenced (or a factory registered) — no `[ObjectFactory<T>]` needed.
-- **Zero-allocation JSON (NET9+, string keys, System.Text.Json only):** automatic; the generated
+- **Zero-allocation JSON (string keys, System.Text.Json only):** automatic; the generated
   converter and `ThinktectureJsonConverterFactory` both pick the span-based path. Opt out per type
   with `DisableSpanBasedJsonConversion = true`, or at runtime via the factory's
   `skipSpanBasedDeserialization` predicate.
@@ -135,7 +135,7 @@ their properties.
 
 ## EF Core
 
-Pick the package matching your EF Core major version: `…EntityFrameworkCore8`, `…9`, `…10`, or `…11`. Then
+Pick the package matching your EF Core major version: `…EntityFrameworkCore9`, `…10` or `…11`. Then
 register value converters at the broadest scope that fits. Registration levels (broadest → narrowest):
 
 | Level | Extension method | Use when |

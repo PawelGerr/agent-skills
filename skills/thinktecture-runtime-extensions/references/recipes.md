@@ -15,7 +15,7 @@ can't drift). For single-family work, start from the family file instead.
 | A **Smart Enum that inherits a base class** (per-item data on the base) | `smart-enums.md` | `samples/Basic.Samples/SmartEnums/EnumWithBaseClass.cs` |
 | A **generic** Smart Enum / Value Object / ad-hoc union (`Foo<T>`) | `generic-types.md` (+ the family file) | `test/Thinktecture.Runtime.Extensions.Tests.Shared/TestAdHocUnions/TestUnion_generic_struct_constrained_TypeParamRef1_string.cs` |
 | Case- or culture-specific **string equality** on an enum/VO | `equality-and-comparers.md` | `samples/Basic.Samples/SmartEnums/ProductCategoryWithCaseSensitiveComparer.cs` |
-| **Zero-allocation JSON** (NET9+) for a custom format | `object-factories.md` | `docs/Object-Factories.md` (*Zero-Allocation JSON*) |
+| **Zero-allocation JSON** for a custom format | `object-factories.md` | `docs/Object-Factories.md` (*Zero-Allocation JSON*) |
 
 ## The recurring trap
 

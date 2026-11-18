@@ -129,10 +129,10 @@ IDE light-bulb completion) is shared with unions in **`references/switch-map.md`
 - Keyed & keyless: equality (`Equals`/`GetHashCode`/`==`/`!=`), `Switch`/`Map`, an `Items`
   collection.
 - Keyed additionally: the key property, `Get`/`TryGet` lookup, conversion operators, and —
-  depending on what the key type supports — `IParsable<T>`, `ISpanParsable<T>` (NET9+),
+  depending on what the key type supports — `IParsable<T>`, `ISpanParsable<T>`,
   `IComparable<T>`, `IFormattable`, plus serializer integration when an integration package is
   referenced (registration mechanics in `references/framework-integration.md`).
-- String-keyed enums on NET9+ get span-based JSON deserialization automatically (opt out with
+- String-keyed enums get span-based JSON deserialization automatically (opt out with
   `DisableSpanBasedJsonConversion = true`).
 
 For how serialization / model binding / EF registration is actually wired up (packages vs manual
@@ -189,7 +189,7 @@ the surrounding code (e.g. exposing the key as `Code` instead of the default).
 - **Generic key** (`Foo<T>`): use the `TypeParamRef` placeholder and a `notnull` constraint — see
   `references/generic-types.md` (the mechanism is shared with Value Objects and unions).
 - **String key**: comparison defaults to `OrdinalIgnoreCase`. To override (e.g. case-sensitive codes)
-  or to add ordering, see `references/equality-and-comparers.md`. On NET9+ a hand-written comparer without
+  or to add ordering, see `references/equality-and-comparers.md`. A hand-written comparer without
   `IAlternateEqualityComparer<ReadOnlySpan<char>, string>` makes the span-based `Get`/`TryGet` fall back to the
   string lookup, which allocates one string per call.
 

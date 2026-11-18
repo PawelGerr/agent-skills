@@ -235,7 +235,7 @@ public abstract partial record OrderState     // base is partial (abstract recom
 ## C# 15 unions (`union`, `[System.Runtime.CompilerServices.Union]`)
 
 C# 15 / .NET 11 add the `union` declaration (`public union Pet(Cat, Dog);`) and `closed` hierarchies.
-The unions of this library stay supported on every target framework.
+The unions of this library stay available on every supported target framework.
 
 **Which one**
 

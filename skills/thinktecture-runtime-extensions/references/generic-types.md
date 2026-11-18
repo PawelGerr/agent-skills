@@ -56,7 +56,7 @@ constraints prove the key type provides it**:
 | Constraint on `T` | Generated on the Smart Enum / Value Object |
 |---|---|
 | `IParsable<T>` | `IParsable<TSelf>` |
-| `ISpanParsable<T>` | `ISpanParsable<TSelf>` (NET9+) |
+| `ISpanParsable<T>` | `ISpanParsable<TSelf>` |
 | `IComparable<T>` | `IComparable<TSelf>` |
 | `IFormattable` | `IFormattable` |
 | `IComparisonOperators<T,T,…>` | comparison operators (`<` `<=` `>` `>=`) |

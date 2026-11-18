@@ -103,7 +103,7 @@ Quick discriminators when unsure:
 - **Validation hook:** prefer `ValidateFactoryArguments` (runs only via factory methods) over
   `ValidateConstructorArguments` for Value Objects. Details in `references/value-objects.md`.
 - **Serialization/EF/ASP.NET/Serilog are opt-in via integration packages** (`*.Json`, `*.Newtonsoft`,
-  `*.MessagePack`, `*.EntityFrameworkCore8/9/10/11`, `*.AspNetCore`, `*.Swashbuckle`, `*.Serilog`). Add the package
+  `*.MessagePack`, `*.EntityFrameworkCore9/10/11`, `*.AspNetCore`, `*.Swashbuckle`, `*.Serilog`). Add the package
   and integration is auto-generated; no manual converter wiring. **Verify the relevant integration
   package is referenced** before relying on auto-generated converters — a missing package is the
   usual cause of "I added the attribute but serialization didn't happen." Full registration mechanics
@@ -127,8 +127,8 @@ if required.
 
 When the task is migrating between major versions (breaking changes in attributes, generated surface,
 or settings), consult the migration guides rather than guessing — the most recent is
-https://github.com/PawelGerr/Thinktecture.Runtime.Extensions/wiki/Migration-from-v9-to-v10 (earlier:
-v6→v7, v7→v8, v8→v9). They list renamed/removed settings and behavioral changes that this skill's
+https://github.com/PawelGerr/Thinktecture.Runtime.Extensions/wiki/Migration-from-v10-to-v11 (earlier:
+v6→v7, v7→v8, v8→v9, v9→v10). They list renamed/removed settings and behavioral changes that this skill's
 "current state" guidance does not call out.
 
 Version rule for union attributes: `[RegularUnion]` and the generic `[AdHocUnion<T1, T2>]` exist since
@@ -136,6 +136,16 @@ Version rule for union attributes: `[RegularUnion]` and the generic `[AdHocUnion
 `[RegularUnion]` and `[AdHocUnion<T1, T2>]` in new code. An existing `[Union]` or `[Union<T1, T2>]`
 stays supported and generates the same code. Below 10.7.0 use `[Union]` and `[Union<T1, T2>]`, because
 `[AdHocUnion<T1, T2>]` fails there with CS0308 and `[RegularUnion]` with CS0246.
+
+Version rule for target frameworks and Entity Framework Core packages: since 11.0.0 the packages target
+`net9.0` (`*.EntityFrameworkCore9`: `net9.0`, `*.EntityFrameworkCore10`: `net10.0`,
+`*.EntityFrameworkCore11`: `net11.0`), and `*.EntityFrameworkCore8` does not exist. Check the target
+framework and the referenced package version before you propose an update. A project on `net8.0`, or on
+Entity Framework Core 8, stays on 10.x with all packages. A project on `net9.0` uses
+`*.EntityFrameworkCore9`, because Entity Framework Core 10 needs `net10.0`. In 10.x the span-based
+members (`ISpanParsable<T>`, `ReadOnlySpan<char>` lookups) and the span-based JSON deserialization need
+`net9.0` or later, the package `*.EntityFrameworkCore8` exists, and `*.EntityFrameworkCore9` targets
+`net8.0`.
 
 Version rule for the C# 15 union attribute: add `[System.Runtime.CompilerServices.Union]` to an
 ad-hoc union only when the user asks for C# patterns on it, the project compiles as C# 15 and targets
