@@ -188,8 +188,9 @@ await ctx.BulkInsertAsync(products, new SqlServerBulkInsertOptions { TableNamePr
 - **MySQL multi-row INSERT:** rows per statement = `max(1, MaxParametersPerStatement / columns)`.
   The statement of a full batch is prepared once and executed for every full batch.
   MySqlConnector keeps a prepared statement on the connection until the connection is
-  reset or closed. With `ConnectionReset=true` (the default), the statements are released
-  when the connection returns to the pool. On a connection that stays open for a long
+  reset or closed. With `ConnectionReset=true` (the default), MySqlConnector releases the
+  statements when the pooled connection is opened again. An idle connection in the pool
+  keeps its statements until then or until it is closed. On a connection that stays open for a long
   time, or with `ConnectionReset=false`, many bulk inserts into tables with different
   names can reach the server limit `max_prepared_stmt_count` (16,382 by default,
   error 1461).
