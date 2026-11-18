@@ -250,9 +250,13 @@ builder.UseSqlServer(conn, sql => sql.AddCollectionParameterSupport(jsonOptions)
   hence the single, cache-friendly parameter regardless of list size.
 - **MySQL `JSON_TABLE`:** every column uses `PATH '…' ERROR ON ERROR`, so a value that
   does not fit the column type raises an error (3156, 3666 or 3669) instead of NULL; a
-  JSON `null` and a missing property stay NULL. `decimal`, `TimeSpan` and `DateTime`
-  are serialized as strings, because `JSON_TABLE` reads numbers as DOUBLE and rejects
-  the .NET formats. The string columns get the charset and collation of the model;
+  JSON `null` and a missing property stay NULL. `decimal`, `TimeSpan`, `DateTime` and
+  `DateTimeOffset` are serialized as strings, because `JSON_TABLE` reads numbers as
+  DOUBLE and rejects the .NET formats. A `DateTimeOffset` is sent as its UTC value
+  `yyyy-MM-dd HH:mm:ss.ffffff`, the form in which the provider stores it, so a
+  comparison works in every session time zone; fractions below one microsecond are
+  truncated. `byte[]` is not supported: the JSON contains Base64 text, which never equals a
+  binary column. The string columns get the charset and collation of the model;
   a database with another collation needs the same collation in the model, otherwise
   comparisons fail with error 1267. A `Guid` collection with `GuidFormat=Binary16`
   raises error 3669. A parameter with a `_bin` collation compares case-sensitively

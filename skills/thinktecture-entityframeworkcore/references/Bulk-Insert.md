@@ -198,6 +198,11 @@ await ctx.BulkInsertAsync(products, new SqlServerBulkInsertOptions { TableNamePr
   `MySqlException` "… only n was inserted" / "… only n were inserted"; an exception of the source collection
   arrives as `MySqlException` "Error during LOAD DATA LOCAL INFILE" with the original
   as `InnerException`. A `YEAR` column throws `NotSupportedException`.
+  `CommandTimeout` limits the single `LOAD DATA` statement, that is the complete
+  insert; on the default INSERT path it limits each statement. With `local_infile=OFF`
+  on the server every call fails, and MySqlConnector keeps the data reader of the
+  failed call and its entities in memory until the process ends. Enable `local_infile`
+  on the server before you register bulk copy.
 - **MySQL transactions:** without a transaction of the caller, the operation runs in
   its own transaction; inside a caller transaction or a `TransactionScope` it uses
   that one.

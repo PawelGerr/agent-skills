@@ -340,5 +340,10 @@ await ctx.Set<Product>().BulkUpdateAsync(
   provider (Microting), also in a plain EF Core query; without it the query fails with
   "… Primitive collections support has not been enabled.". A captured list or a
   collection parameter works without this setting.
+- **MySQL captured `TimeSpan`:** a `TimeSpan` that is rendered as a literal is written as
+  `TIME '[-]HH:mm:ss.ffffff'` with the total hours (at least two digits) and always six
+  fraction digits, so a negative value and a value of 24 hours or more keep their value.
+  MySQL rounds the fraction to the column precision, as for a parameter. A value outside
+  `-838:59:59` to `838:59:59` fails with error 1525.
 - Returns `Task<int>` — the number of updated rows (`0` if the filter excludes
   everything).

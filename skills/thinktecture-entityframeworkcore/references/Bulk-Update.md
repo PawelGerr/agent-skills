@@ -214,7 +214,9 @@ await ctx.BulkUpdateAsync(products, new SqliteBulkUpdateOptions { TableNameProvi
 - **MySQL other limits:** an override table named exactly like the staging table
   (`<model table>_<n>`) fails with error 1137, a very long name with error 1059; a
   default expression of a staged column that references an unstaged column fails
-  with error 1054. A table with a schema throws `NotSupportedException` while the
+  with error 1054. When a table with the staging name already exists on the connection
+  (for example a temp table with `DropTableOnDispose = false`), the `CREATE` fails with
+  error 1050 and the operation does not drop that table. A table with a schema throws `NotSupportedException` while the
   provider option `SchemaBehavior` is `Throw` (the default). Not tested: MariaDB,
   MySQL below 8.0.19, GTID with statement-based binary logging, bulk copy into a table
   without insertable columns.

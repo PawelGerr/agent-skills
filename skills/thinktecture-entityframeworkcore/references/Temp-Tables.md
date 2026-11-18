@@ -173,6 +173,9 @@ await using var temp = await ctx.BulkInsertIntoTempTableAsync(rows,
 - **Always `await using`** the returned reference/query — otherwise the temp
   table is not dropped, and (with `DropTableOnDispose = false`) name suffixes
   accumulate.
+- **Naming (`TableNameProvider`):** `ReusingTempTableNameProvider` (the default) names
+  the table `<table name>_<n>` and reuses the number after the temp table is disposed.
+  `DefaultTempTableNameProvider` uses the table name of the entity without a suffix.
 - **Don't query `.Query` after the scope exits** — the table is gone
   (`Invalid object name '#…'`).
 - Reusing a table reference across inserts is fine; set
@@ -198,7 +201,22 @@ await using var temp = await ctx.BulkInsertIntoTempTableAsync(rows,
   or copy the rows into a second temp table.
 - **MySQL XA:** inside a `TransactionScope` with `UseXaTransactions=true` (the
   MySqlConnector default), MySQL rejects `CREATE TEMPORARY TABLE` with error 4091 while
-  the server setting `xa_detach_on_prepare` is `ON` (the default).
+  the server setting `xa_detach_on_prepare` is `ON` (the default). With
+  `UseXaTransactions=false`, temp tables work inside a `TransactionScope`.
+- **MySQL temp table name equals a model table:** a MySQL temporary table hides the
+  regular table with the same name for the connection, so queries and `SaveChanges`
+  would use the temp table. `CreateTempTableAsync` and `BulkInsertIntoTempTableAsync`
+  throw `NotSupportedException` before the first statement in this case, for example
+  with `DefaultTempTableNameProvider` for a regular entity (case-insensitive compare;
+  only tables are checked, not views). Use `ReusingTempTableNameProvider` (the
+  default), a temp table entity, or another `ITempTableNameProvider` that returns a
+  name that is not a table of the model.
+- **MySQL `sql_require_primary_key=ON`** (common on managed services): a temp table
+  without a primary key fails with error 3750. This affects
+  `BulkInsertValuesIntoTempTableAsync` and keyless entities with the default
+  `PrimaryKeyCreation`. Set `PrimaryKeyCreation = IPrimaryKeyPropertiesProvider.AdaptiveForced`
+  (all columns become the primary key; they must be NOT NULL, a `string` needs
+  `HasMaxLength`, and the rows must be distinct), otherwise use an entity with a key.
 - **MySQL details:** a literal default of a TEXT/BLOB/JSON column is written as
   `DEFAULT (literal)`; an `AUTO_INCREMENT` column of a temp table entity must be part
   of the primary key (`NotSupportedException` otherwise); a temp table has no schema.
