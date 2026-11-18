@@ -256,8 +256,7 @@ builder.UseSqlServer(conn, sql => sql.AddCollectionParameterSupport(jsonOptions)
   a database with another collation needs the same collation in the model, otherwise
   comparisons fail with error 1267. A `Guid` collection with `GuidFormat=Binary16`
   raises error 3669. A parameter with a `_bin` collation compares case-sensitively
-  with a `_ci` column and cannot use the index of that column. `EF.Parameter(list)` does not work with the MySQL provider (Microting 10.0.14), also
-  in a plain EF Core query: without `EnablePrimitiveCollectionsSupport()` it fails with
-  "… Primitive collections support has not been enabled.", with it with "Expression
-  '@ids' in the SQL tree does not have a type mapping assigned."; use a captured list or
-  a collection parameter.
+  with a `_ci` column and cannot use the index of that column. `EF.Parameter(list)` needs `EnablePrimitiveCollectionsSupport()` of the MySQL
+  provider (Microting), also in a plain EF Core query; without it the query fails with
+  "… Primitive collections support has not been enabled.". A captured list or a
+  collection parameter works without this setting.

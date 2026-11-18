@@ -336,10 +336,9 @@ await ctx.Set<Product>().BulkUpdateAsync(
   `NotSupportedException` before the statement runs; set `SchemaBehavior` to `Ignore`
   or `Translate`, or remove the schema. A captured date or time value keeps the
   fractional seconds of a column type such as `datetime(6)`.
-  `EF.Parameter(list)` does not work with the MySQL provider (Microting 10.0.14), also
-  in a plain EF Core query: without `EnablePrimitiveCollectionsSupport()` it fails with
-  "… Primitive collections support has not been enabled.", with it with "Expression
-  '@ids' in the SQL tree does not have a type mapping assigned."; use a captured list or
-  a collection parameter.
+  `EF.Parameter(list)` needs `EnablePrimitiveCollectionsSupport()` of the MySQL
+  provider (Microting), also in a plain EF Core query; without it the query fails with
+  "… Primitive collections support has not been enabled.". A captured list or a
+  collection parameter works without this setting.
 - Returns `Task<int>` — the number of updated rows (`0` if the filter excludes
   everything).
