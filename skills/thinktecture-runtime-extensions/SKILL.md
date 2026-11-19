@@ -147,6 +147,11 @@ members (`ISpanParsable<T>`, `ReadOnlySpan<char>` lookups) and the span-based JS
 `net9.0` or later, the package `*.EntityFrameworkCore8` exists, and `*.EntityFrameworkCore9` targets
 `net8.0`.
 
+Version rule for regular unions: since 11.0.0 the generator declares a regular union type `closed`
+(C# 15 with `IsClosedTypeAttribute`), TTRESG111 exists, and `Switch`/`Map` have no parameter for a
+nested union. In 10.x the generator always declares `abstract`; write `closed` yourself for a closed
+union, and pass the argument of a nested union that has no modifier.
+
 Version rule for the C# 15 union attribute: add `[System.Runtime.CompilerServices.Union]` to an
 ad-hoc union only when the user asks for C# patterns on it, the project compiles as C# 15 and targets
 .NET 11, and the package version is 10.7.0 or later. See `references/discriminated-unions.md`

@@ -9,8 +9,8 @@ Two flavors — choose first:
 - **Ad-hoc** `[AdHocUnion<T1,T2>]` / `[AdHocUnion(typeof(T1),typeof(T2))]` — combine *unrelated existing*
   types (`string`, `int`, `List<ValidationError>`) into one "one of" type. Up to 5 members. Quick;
   no shared base.
-- **Regular** `[RegularUnion]` — a *closed inheritance hierarchy* you own: an abstract base with nested
-  sealed cases, each carrying its own data/behavior. Use when the cases are conceptually related.
+- **Regular** `[RegularUnion]` — a *closed inheritance hierarchy* you own: a base that the generator
+  declares `closed` (C# 15) or `abstract`, with nested sealed cases, each carrying its own data/behavior. Use when the cases are conceptually related.
 
 ## Ad-hoc unions
 
@@ -180,7 +180,7 @@ wired into each framework, see `references/framework-integration.md`.
 
 ```csharp
 [RegularUnion]
-public abstract partial record OrderState     // base is partial (abstract recommended; C# 15: closed)
+public partial record OrderState     // base is partial; write no modifier, the generator adds `closed` (C# 15 + .NET 11) or `abstract`
 {
     public sealed record Pending(DateTime CreatedAt) : OrderState;
     public sealed record Shipped(DateTime ShippedAt, string Tracking) : OrderState;
@@ -192,8 +192,9 @@ public abstract partial record OrderState     // base is partial (abstract recom
     than one level. Use classes if you need a multi-level hierarchy.
   - **Classes**: a `sealed` leaf needs nothing special; a **non-sealed intermediate** (e.g. `Failure`
     in `ApiResponse > Failure > NotFound|Unauthorized`) must have **only private constructors**
-    (TTRESG054). Multi-level nesting is then supported. An intermediate may be `abstract` or `closed`
-    (C# 15); the rule is the same.
+    (TTRESG054). Multi-level nesting is then supported. An intermediate without `[RegularUnion]` may
+    be `abstract` or `closed` (C# 15); the rule is the same. An intermediate with `[RegularUnion]` is
+    a nested union and needs no modifier (the generator adds `closed` or `abstract`, as for the root).
   - Derived types must not be generic (TTRESG053) and must not be *less* accessible than the base
     (TTRESG056).
 - When the base is itself nested in another type, every **enclosing** type must also be `partial` (compiler error CS0260; TTRESG006 covers only the union type itself).
@@ -206,31 +207,75 @@ public abstract partial record OrderState     // base is partial (abstract recom
 - For nested unions, `Switch`/`Map` parameter names include the intermediate type names by default
   (`failureNotFound`). `[RegularUnion(NestedUnionParameterNames = NestedUnionParameterNameGeneration.Simple)]`
   opts into short names that omit the intermediate names (`notFound`) — beware name conflicts.
+  A nested union (intermediate with `[RegularUnion]`) has **no parameter of its own** in the outer
+  `Switch`/`Map` (its handler could never run; only its cases get parameters). When the nested union
+  has no modifier, `SwitchPartially`/`MapPartially` keep an optional parameter for it (`failure`) as
+  the fallback for its cases without a handler; a nested union declared `abstract`/`closed` has no
+  such parameter. Always call with named arguments (positional arguments are TTRESG046).
 - Per-case behavior: either abstract methods on the base (when behavior is inherent, e.g.
   `CanCancel()`) or an external `Switch` (preferred for transitions / cross-cutting concerns).
 - **Serialization is polymorphic**: for System.Text.Json apply `[JsonDerivedType]` on the base ($type
   discriminator); Newtonsoft.Json uses `TypeNameHandling` ($type, **no integration package needed**);
   for EF Core use standard TPH/TPT. (An `[ObjectFactory<T>]` is an alternative single-value route.)
+  For a closed union (.NET 11), reflection-based System.Text.Json with
+  `JsonSerializerOptions.InferClosedTypePolymorphism = true` writes `$type` (the case type name)
+  without `[JsonDerivedType]`; `[JsonDerivedType]` stays the form for every target and for stable
+  discriminator values. With that option, a closed union type with a `[JsonConverter]` (own, or the
+  one of an object factory for System.Text.Json) throws `NotSupportedException`; fix with
+  `[JsonPolymorphic(InferClosedTypePolymorphism = false)]` on the union type, or keep it `abstract`
+  and suppress TTRESG111. **System.Text.Json source generation** (`JsonSerializerContext`) sees only
+  the user's declaration, not the generated part: write the modifier yourself, `closed` when every
+  target compiles as C# 15 with `IsClosedTypeAttribute`, otherwise `abstract` with TTRESG111
+  suppressed; without a modifier the context fails with CS0144.
   Registration mechanics are in `references/framework-integration.md`.
 - For nested hierarchies, generate extra `Switch`/`Map` overloads via `[UnionSwitchMapOverload]`. Its
   `StopAt` parameter chooses the granularity: the overload treats the named type(s) as leaves (handling
   them and their siblings) instead of descending to the deepest cases — so you can match at
   `Success | Failure` and delegate `Failure`'s sub-cases to a second, deeper overload.
-- **`closed` base (C# 15, optional)**: the base may be declared `closed` instead of `abstract`
-  (`[RegularUnion] public closed partial record AnimalRecord { … }`). Write `closed` only when the project
-  compiles as C# 15 and targets .NET 11 or later; otherwise keep `abstract`. An older target
-  framework gives CS0656, unless the project declares
-  `System.Runtime.CompilerServices.IsClosedTypeAttribute` itself. Never write both (CS9384). One
-  partial declaration with `closed` is enough. The generator does not add `closed`, and a regular
-  union without the keyword needs neither C# 15 nor .NET 11. (The phrase "closed inheritance
-  hierarchy" in this skill means the concept, not the keyword.) All other rules for regular unions
-  apply. TTRESG054 and TTRESG055 treat a `closed` intermediate like an `abstract` one, so a record
-  cannot be an intermediate.
-  - The compiler then checks a `switch` **expression** over the union without a `_` arm: a missing
-    case is warning CS8509. A `switch` **statement** is not checked.
-  - Nested (`ApiResponse > Failure > NotFound|Unauthorized`): when `Failure` is `closed` too, the
-    switch expression may list its cases or `Failure` itself. When `Failure` is not `closed`, the
-    switch expression needs an arm for `Failure`; arms for its cases alone give CS8509.
+  With `DefaultWithPartialOverloads`, a partial call that sets only parameters shared by the leaf and
+  the `StopAt` overload (e.g. `@default` + `failure`) is ambiguous (CS0121): set every parameter of
+  the `StopAt` overload. A `Map`/`MapPartially` overload whose parameter count equals an earlier one
+  is not generated (e.g. `StopAt` at a nested union with exactly one case).
+- **`closed` base (automatic with C# 15)**: The source generator declares a regular union type
+  `closed` when the project compiles as C# 15 or later and
+  `System.Runtime.CompilerServices.IsClosedTypeAttribute` is available (.NET 11, or a declaration in
+  the project). Otherwise it declares the type `abstract`. No setting; decided at generation time.
+  (The phrase "closed inheritance hierarchy" in this skill means the concept, not the keyword.)
+  - Write no modifier on a type with `[RegularUnion]` (root or nested). `abstract` on it gives
+    warning TTRESG111 (code fix "Replace 'abstract' with 'closed'"; with `abstract` on several partial
+    declarations, fix every one: a single fix leaves `closed` and `abstract` together, which is
+    CS9384; fix-all changes all declarations in one step).
+  - Write `closed` yourself only when the project compiles as C# 15 for every target and another
+    source generator must see it (System.Text.Json source generation). One partial declaration with
+    `closed` is enough. Never write `closed` and `abstract` together (CS9384).
+  - Keep `abstract` with TTRESG111 suppressed (`#pragma warning disable TTRESG111`, `NoWarn`,
+    `.editorconfig`) only for these reasons: a case with a differently constructed generic base
+    (`IntCase : Gen<int>` in `Gen<T>`, CS9383); a record union that another assembly extends (CS9382);
+    a public union of a library whose C# 15 consumers must not change; a union type with a
+    `[JsonConverter]` used with `InferClosedTypePolymorphism`; a multi-target project in which one
+    target cannot compile `closed` and the type needs a written modifier.
+  - All other rules for regular unions apply. TTRESG054 and TTRESG055 treat a `closed` intermediate
+    like an `abstract` one, so a record cannot be an intermediate.
+  - The compiler checks a `switch` **expression** over a closed union without a `_` arm: a missing
+    case is warning CS8509. A `switch` **statement** is not checked. After all cases, a catch-all by
+    type is an error: `AnimalRecord other =>`, `{ } other =>`, `not null =>` give CS8510, and
+    `case AnimalRecord:` gives CS8120. Remove such an arm (`_ =>`, `var other =>`, `default:` still
+    compile).
+    Decidable patterns warn: `x is Dog or Cat or null` (CS8794), `x is not Dog and not Cat and not null`
+    (CS8518), `default:` after all cases and `case null` (CS0162).
+  - Nested (`ApiResponse > Failure > NotFound|Unauthorized`): a nested `[RegularUnion] Failure` is
+    closed too, so the switch expression may list its cases or `Failure` itself. An intermediate
+    without `[RegularUnion]` is closed only when declared `closed`; otherwise the switch expression
+    needs an arm for it, and arms for its cases alone give CS8509.
+  - Multi-target projects (e.g. `net10.0;net11.0`): closed only in the builds that fulfil both
+    conditions. Shared code uses `Switch`/`Map` or a switch expression with `_ => throw …`. One form
+    for all targets: `LangVersion` 14 (never closed), or `LangVersion` 15 plus a declaration of
+    `IsClosedTypeAttribute` for the older targets (closed everywhere). Do not apply the TTRESG111 fix
+    when one target cannot compile `closed` (CS9327 / CS0656 there).
+  - Libraries: each target-framework assembly has its own form (default: `net10.0` abstract,
+    `net11.0` closed). C# 15 consumers of the closed assembly get the errors/warnings above and CS9382
+    for subtypes; consumers on C# 14 or older keep working without exhaustiveness. The author decides per union
+    (`abstract` + suppression keeps the version 10 form).
 
 ## C# 15 unions (`union`, `[System.Runtime.CompilerServices.Union]`)
 
@@ -244,7 +289,7 @@ The unions of this library stay available on every supported target framework.
 | Reference-type cases, .NET 11 only, pattern matching and System.Text.Json are enough | C# `union` declaration, no Thinktecture attribute |
 | Value types without boxing, `==`/`IEquatable<T>`/`ToString`, `default` protection (TTRESG047), same type twice, stateless members, `ref struct`, target framework below .NET 11, Newtonsoft.Json / MessagePack / EF Core / route and query binding | ad-hoc union |
 | An ad-hoc union for the reasons above **and** C# patterns on it | ad-hoc union + `[System.Runtime.CompilerServices.Union]` (rules below) |
-| A hierarchy you own | regular union, optionally with a `closed` base (see "Regular unions") |
+| A hierarchy you own | regular union (closed automatically with C# 15, see "Regular unions") |
 
 A C# `union` declaration: not limited in case count, always a struct with one `object?` field (boxes
 value types), no `==` (CS0019), `ToString` returns the type name, `default` is valid and holds `null`,
@@ -380,7 +425,7 @@ pair must surround that declaration, not another partial declaration of the type
 ## Pattern matching: prefer `Switch`/`Map` over native `switch`
 
 Native `switch` needs a `_ => …` arm that silently swallows newly added cases (exceptions: a
-`closed` base and an ad-hoc union with the C# 15 union attribute, see below); generated `Switch`
+regular union in a C# 15 project and an ad-hoc union with the C# 15 union attribute, see below); generated `Switch`
 (side effects) and `Map` (value per case) are **exhaustive**, so adding a case is a compile error
 at every call site. Full guidance — exhaustiveness,
 `SwitchPartially`/`MapPartially`, the `[UnionSwitchMapOverload]` overloads for nested hierarchies,
@@ -391,9 +436,9 @@ An ad-hoc union without the C# 15 union attribute cannot be matched by its membe
 pattern tests the union instance, so `union is int` never matches (warning CS0184) and a `switch`
 arm for a member type is error CS8121. Use `Switch`/`Map` or `IsX`/`AsX` there.
 
-Decision rule: `Switch`/`Map` stay the default for every union, also for a regular union with a
-`closed` base (C# 15), because a missing handler is a compile error in every project and with every
-C# version. For a `closed` base, a `switch` **expression** without `_` is a valid alternative when
+Decision rule: `Switch`/`Map` stay the default for every union, also for a regular union in a
+C# 15 project (closed), because a missing handler is a compile error in every project and with every
+C# version. For a regular union in a C# 15 project, a `switch` **expression** without `_` is a valid alternative when
 patterns or `when` clauses are needed. Its check is only warning CS8509, so recommend
 `<WarningsAsErrors>$(WarningsAsErrors);CS8509</WarningsAsErrors>` in the project file. A `switch`
 **statement** is not checked, and a nullable input needs a `null` arm (CS8655). The same rule holds
@@ -452,7 +497,7 @@ Several settings silently force others:
   with `[RegularUnion]` by hand, because no code fix is offered in this state. To keep `[Union]`,
   write `using UnionAttribute = Thinktecture.UnionAttribute;` (per file or as `global using`) or
   `[Thinktecture.Union]`. With a version below 10.7.0 only these two ways exist.
-- Using native `switch` with `_ =>` and losing exhaustiveness. With a `closed` base (C# 15), omit
+- Using native `switch` with `_ =>` and losing exhaustiveness. For a regular union in a C# 15 project, omit
   `_` in a switch expression instead of adding it.
 - `allows ref struct` on an ad-hoc type parameter (TTRESG073).
 - Reading `Value`/`Switch`/`Map` on a `default` struct union — it throws `InvalidOperationException`,

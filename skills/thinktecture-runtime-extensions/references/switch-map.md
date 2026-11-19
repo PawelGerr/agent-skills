@@ -46,10 +46,15 @@ stale logic. Generated `Switch`/`Map` are exhaustive: every case is a required a
 case becomes a **compile error at every call site** until you handle it. That compiler pressure is
 the main reason to use them.
 
-Exception: for a regular union with a `closed` base (C# 15), the compiler checks a `switch`
-**expression** without `_` (warning CS8509; a `switch` statement is not checked). `Switch`/`Map`
-stay the default there as well; the decision rule is in `references/discriminated-unions.md`
-("Pattern matching").
+Exception: a regular union in a C# 15 project with `IsClosedTypeAttribute` (.NET 11) is declared
+`closed` by the generator, so the compiler checks a `switch` **expression** without `_` (warning
+CS8509; a `switch` statement is not checked). `Switch`/`Map` stay the default there as well; the
+decision rule is in `references/discriminated-unions.md` ("Pattern matching").
+
+A nested regular union (intermediate with `[RegularUnion]`) has no parameter in the outer
+`Switch`/`Map`, only its cases have; when the nested union has no modifier,
+`SwitchPartially`/`MapPartially` keep its parameter as the
+fallback for its cases (details in `references/discriminated-unions.md`, "Regular unions").
 
 Second exception: an ad-hoc union with `[System.Runtime.CompilerServices.Union]` (C# 15) is a C#
 union, so the compiler checks a `switch` **expression** over its member types. `Switch`/`Map` stay
