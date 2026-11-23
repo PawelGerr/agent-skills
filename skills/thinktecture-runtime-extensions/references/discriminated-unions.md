@@ -337,7 +337,7 @@ var description = textOrNumber switch { string text => $"Text: {text}", int numb
   (`bool HasValue`, `bool TryGetValue(out T)`) is warning TTRESG112.
 - Prefer a struct. On a class with the attribute, `union is null` / `is not null` test the content:
   `is null` is `true` when the current member holds `null`. To test the reference write
-  `union is { }`, `union == null` or `(object?)union is null`. Generated `==`/`Equals` test the
+  `union is { }`, `union == null` or `ReferenceEquals(union, null)`. Generated `==`/`Equals` test the
   reference.
 - `union is object` is `false` for `null` content; `union is { }` and `is var` test the union itself;
   a boxed union (`object o = union`) matches only its own type.
@@ -356,9 +356,6 @@ var description = textOrNumber switch { string text => $"Text: {text}", int numb
   (CS9327). Adding or removing the attribute on a public union is a breaking change for consumers:
   it changes the meaning of patterns, and it adds or removes the public members `HasValue` and
   `TryGetValue`, which compiled patterns call.
-- Do not use a class union with the attribute as a member of another ad-hoc union or of a complex
-  value object: equality of the outer type is wrong when two instances hold `null` in different
-  members. Use a struct union there.
 
 **TTRESG085 (error at the attribute): never combine the attribute with**
 
