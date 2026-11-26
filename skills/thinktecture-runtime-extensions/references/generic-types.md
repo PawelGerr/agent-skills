@@ -109,7 +109,8 @@ backing field (and `Value`) as a generic base:
 
 ```csharp
 [AdHocUnion<Plain<TypeParamRef1>, Tagged<TypeParamRef1>>(
-    SingleBackingFieldType = typeof(IContainer<TypeParamRef1>))]
+    SingleBackingFieldType = typeof(IContainer<TypeParamRef1>),
+    SkipCSharpUnion = true)]       // needed in a C# 15 project: a C# union needs `object Value` (TTRESG086)
 public partial class Container<T>;   // _obj and Value typed as IContainer<T>, not object
 ```
 

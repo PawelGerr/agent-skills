@@ -140,19 +140,25 @@ stays supported and generates the same code. Below 10.7.0 use `[Union]` and `[Un
 Version rule for target frameworks and Entity Framework Core packages: since 11.0.0 the packages target
 `net9.0` (`*.EntityFrameworkCore9`: `net9.0`, `*.EntityFrameworkCore10`: `net10.0`,
 `*.EntityFrameworkCore11`: `net11.0`), and `*.EntityFrameworkCore8` does not exist. Check the target
-framework and the referenced package version before you propose an update. A project on `net8.0`, or on
-Entity Framework Core 8, stays on 10.x with all packages. A project on `net9.0` uses
-`*.EntityFrameworkCore9`, because Entity Framework Core 10 needs `net10.0`. In 10.x the span-based
-members (`ISpanParsable<T>`, `ReadOnlySpan<char>` lookups) and the span-based JSON deserialization need
-`net9.0` or later, the package `*.EntityFrameworkCore8` exists, and `*.EntityFrameworkCore9` targets
-`net8.0`.
+framework and the referenced package version before you propose an update. A project on `net8.0` stays on
+10.x with all packages or moves to `net9.0` or later. A project on Entity Framework Core 8 stays on 10.x
+with all packages or moves to Entity Framework Core 9 (`net9.0` or later), 10 (`net10.0` or later) or 11
+(`net11.0`). A project on `net9.0` uses `*.EntityFrameworkCore9`, because Entity Framework Core 10 needs
+`net10.0`. In 10.x the span-based members (`ISpanParsable<T>`, `ReadOnlySpan<char>` lookups) and the
+span-based JSON deserialization need `net9.0` or later, the package `*.EntityFrameworkCore8` exists, and
+`*.EntityFrameworkCore9` targets `net8.0`.
 
 Version rule for regular unions: since 11.0.0 the generator declares a regular union type `closed`
 (C# 15 with `IsClosedTypeAttribute`), TTRESG111 exists, and `Switch`/`Map` have no parameter for a
 nested union. In 10.x the generator always declares `abstract`; write `closed` yourself for a closed
 union, and pass the argument of a nested union that has no modifier.
 
-Version rule for the C# 15 union attribute: add `[System.Runtime.CompilerServices.Union]` to an
-ad-hoc union only when the user asks for C# patterns on it, the project compiles as C# 15 and targets
-.NET 11, and the package version is 10.7.0 or later. See `references/discriminated-unions.md`
-("C# 15 unions").
+Version rule for the C# 15 union attribute: since 11.0.0 the generator adds
+`[System.Runtime.CompilerServices.Union]` to every ad-hoc union in a project that compiles as C# 15
+with the attribute type (.NET 11). Do not write it, unless a member of the union pattern is your
+own (`HasValue`, `TryGetValue`, `IUnionMembers`); such a member with a written attribute is warning
+TTRESG112, which the user suppresses on purpose. `SkipCSharpUnion = true` opts out, and a
+configuration that does not fit a C# union is error TTRESG086 until it is changed or
+`SkipCSharpUnion = true` is set. In 10.7 the attribute is an opt-in: write it only when the user asks
+for C# patterns on an ad-hoc union, the project compiles as C# 15 and targets .NET 11. See
+`references/discriminated-unions.md` ("C# 15 unions").

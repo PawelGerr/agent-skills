@@ -56,11 +56,23 @@ A nested regular union (intermediate with `[RegularUnion]`) has no parameter in 
 `SwitchPartially`/`MapPartially` keep its parameter as the
 fallback for its cases (details in `references/discriminated-unions.md`, "Regular unions").
 
-Second exception: an ad-hoc union with `[System.Runtime.CompilerServices.Union]` (C# 15) is a C#
-union, so the compiler checks a `switch` **expression** over its member types. `Switch`/`Map` stay
-the default there as well; the rules and limits are in `references/discriminated-unions.md`
-("C# 15 unions"). Without that attribute, a native `switch` over the member types of an ad-hoc
-union does not compile (CS8121).
+Second exception: every ad-hoc union in a C# 15 project with `UnionAttribute` (.NET 11) is a C#
+union (since 11.0.0 the generator adds `[System.Runtime.CompilerServices.Union]`, unless
+`SkipCSharpUnion = true`), so the compiler checks a `switch` **expression** over its member types.
+`Switch`/`Map` stay the default there as well; the rules and limits are in
+`references/discriminated-unions.md` ("C# 15 unions"). For an ad-hoc union that is no C# union, a
+native `switch` over the member types does not compile (CS8121).
+
+Null cases of a C# union (`[AdHocUnion<string, int>(T1IsNullableReferenceType = true)]`):
+
+| Case | `Switch`/`Map` | `switch` expression with `null` arm | without `null` arm |
+|---|---|---|---|
+| Class union, null reference | `NullReferenceException` | `null` arm | `SwitchExpressionException` |
+| Struct union, default value | `InvalidOperationException` | `null` arm | `SwitchExpressionException` |
+| Member holds `null` (class and struct) | handler of the member, argument `null` | `null` arm | `SwitchExpressionException` |
+
+For a class union that can be `null`, write `union?.Switch(...) ?? fallback`. The handler of a
+nullable member knows the member; the `null` arm does not.
 
 ## Partial matching: `SwitchPartially` / `MapPartially`
 
