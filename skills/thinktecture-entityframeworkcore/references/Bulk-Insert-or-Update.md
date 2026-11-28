@@ -272,8 +272,9 @@ await ctx.BulkInsertOrUpdateAsync(shapes,
   `PropertiesToUpdate` through the other appears once in every statement. Key members
   (`KeyProperties`/`propertiesToMatchOn`) follow the rule of `Bulk-Update.md`. The type of
   the existing row is not checked (caller responsibility). An upsert through a derived
-  `T` with an owned type on a base type throws `NotSupportedException` ("Temp tables
-  don't support owned entities.") on SQL Server, PostgreSQL and MySQL; SQLite writes the
+  `T` with an owned type on a base type throws `NotSupportedException` on SQL Server,
+  PostgreSQL and MySQL (SQL Server, PostgreSQL: "Temp tables don't support owned entities."; MySQL: "MySQL bulk update and upsert do not support owned entities mapped to separate tables." for a separate table, "Temp tables don't support owned entities." for an
+  inlined owned type); SQLite writes the
   inlined owned type of the base type. An owned type
   declared on a derived type throws `NotSupportedException` on all providers. A row
   whose type is not a concrete type of `T` throws `InvalidOperationException`; SQL

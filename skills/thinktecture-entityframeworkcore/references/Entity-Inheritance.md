@@ -60,11 +60,10 @@ await ctx.BulkInsertAsync(shapes, s => new { s.Id, s.Name, ((Circle)s).Radius })
 await ctx.BulkUpdateAsync(shapes);
 await ctx.BulkUpdateAsync(shapes, propertiesToUpdate: s => new { s.Name, ((Circle)s).Radius });
 
-// upsert: insert part writes the discriminator, update part never sets it;
-// a key member of the base type may be selected through a cast
+// upsert: insert part writes the discriminator, update part never sets it
 await ctx.BulkInsertOrUpdateAsync(shapes,
                                   propertiesToUpdate: s => new { s.Name, ((Circle)s).Radius },
-                                  propertiesToMatchOn: s => ((Circle)s).Id);
+                                  propertiesToMatchOn: s => s.Id);
 
 // temp table, all-in-one: columns of the hierarchy + discriminator; Query returns each row as its own type
 await using var tempTable = await ctx.BulkInsertIntoTempTableAsync(shapes);
@@ -114,8 +113,9 @@ await ctx.BulkInsertIntoTempTableAsync(shapes, emptyTempTable);
   SQLite writes row by row (its own transaction rolls back, a caller transaction
   keeps the rows until the caller rolls back).
 - Owned types on `T` or a base type follow the rules without inheritance: bulk insert
-  writes them; bulk update and upsert throw `NotSupportedException` ("Temp tables
-  don't support owned entities.") on SQL Server, PostgreSQL and MySQL; SQLite bulk
+  writes them; bulk update and upsert throw `NotSupportedException` on SQL Server,
+  PostgreSQL and MySQL (SQL Server, PostgreSQL: "Temp tables don't support owned entities."; MySQL: "MySQL bulk update and upsert do not support owned entities mapped to separate tables." for a separate
+  table, "Temp tables don't support owned entities." for an inlined owned type); SQLite bulk
   update and upsert write the inlined owned types; temp tables do not support owned
   types. An owned type declared on a derived type throws `NotSupportedException`
   before the first statement on all providers.

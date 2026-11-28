@@ -307,8 +307,9 @@ await ctx.BulkUpdateAsync(shapes, propertiesToUpdate: s => new { s.Name, ((Circl
     row keeps the old discriminator, and the columns are written as above; the caller
     is responsible for passing the type of the existing row.
   - Owned types of the base types of `T` take part: an update through a derived `T`
-    with an owned type on a base type throws `NotSupportedException` ("Temp tables
-    don't support owned entities.") on SQL Server, PostgreSQL and MySQL; SQLite updates
+    with an owned type on a base type throws `NotSupportedException` on SQL Server,
+    PostgreSQL and MySQL (SQL Server, PostgreSQL: "Temp tables don't support owned entities."; MySQL: "MySQL bulk update and upsert do not support owned entities mapped to separate tables." for a
+    separate table, "Temp tables don't support owned entities." for an inlined owned type); SQLite updates
     them. An owned type declared on a derived type throws `NotSupportedException` on all
     providers before the first statement.
   - Only TPH is supported; TPT and TPC have no special handling and no check.
