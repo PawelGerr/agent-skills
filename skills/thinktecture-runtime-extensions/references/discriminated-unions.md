@@ -486,6 +486,12 @@ and a `switch` expression is the alternative. Its limits are in "C# 15 unions".
 Several settings silently force others:
 
 - `TXIsStateless = true` → auto-sets `TXIsNullableReferenceType = true` for reference types.
+- `TXIsStateless = true` on a type parameter without a `struct`/`class` constraint → the member is
+  annotated `T?` (since 10.7.0): `As{Member}` returns `T?`, the constructor parameter and the
+  `Switch`/`SwitchPartially` delegate parameters are `T?`, `Value` is nullable. For a value type
+  argument `T?` is `T`. With a `struct`/`unmanaged` constraint nothing is annotated and `Value` stays
+  non-nullable. Reading the member for a reference type argument needs a null check (CS8602; CS8622 for
+  a method group or an explicitly typed lambda).
 - `ConstructorAccessModifier` (**ad-hoc unions only**) → also sets accessibility of the generated
   factory methods, but **not** of the conversion operators (C# requires user-defined operators to be
   `public`). To restrict creation to custom factory methods, also set `ConversionFromValue =
