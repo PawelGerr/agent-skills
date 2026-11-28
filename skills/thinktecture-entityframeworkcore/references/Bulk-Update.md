@@ -173,6 +173,20 @@ sealed class ArchiveTables : IBulkOperationTableNameProvider
 await ctx.BulkUpdateAsync(products, new SqliteBulkUpdateOptions { TableNameProvider = new ArchiveTables() }); // owned types: SQLite only
 ```
 
+### Table-per-hierarchy (TPH) entities
+
+```csharp
+// Circle : Shape and Rectangle : Shape, one table "Shapes" with a discriminator
+List<Shape> shapes =
+[
+   new Circle { Id = circleId, Name = "c1", Radius = 5 },
+   new Rectangle { Id = rectangleId, Name = "r1", Width = 6, Height = 7 },
+];
+
+await ctx.BulkUpdateAsync(shapes); // all columns except keys and discriminator
+await ctx.BulkUpdateAsync(shapes, propertiesToUpdate: s => new { s.Name, ((Circle)s).Radius });
+```
+
 ## Notes & pitfalls
 
 - **Enable the feature** (`AddBulkOperationSupport()`), or the method throws at
@@ -269,3 +283,23 @@ await ctx.BulkUpdateAsync(products, new SqliteBulkUpdateOptions { TableNameProvi
 - To update from a server-side query instead of in-memory data (e.g. set target
   columns from a joined source set), use **`DbSet<T>.BulkUpdateAsync(IQueryable source, …)`**
   — a different API — see `Bulk-Update-from-Query.md`.
+- **Table-per-hierarchy (TPH)** (all providers): column union, type of a row, cast
+  members and invalid rows as in `Bulk-Insert.md`. Update rules:
+  - A full update sets all columns of the union except keys and discriminator. In a
+    full and a partial update, a column that the type of a row does not have is set
+    to NULL.
+  - The discriminator is never updated (EF Core: read-only after save).
+    `PropertiesToUpdate` that includes a CLR discriminator throws
+    `InvalidOperationException` ("… is the discriminator. It is read-only after it has
+    been saved …"). `Exclude` of a CLR discriminator has no effect.
+  - A cast member in `KeyProperties`/`propertiesToMatchOn` throws `NotSupportedException`
+    ("… cannot be used as a key property …").
+  - The type of the existing row is not checked. An entity with another type than its
+    row keeps the old discriminator, and the columns are written as above; the caller
+    is responsible for passing the type of the existing row.
+  - Owned types of the base types of `T` take part: an update through a derived `T`
+    with an owned type on a base type throws `NotSupportedException` ("Temp tables
+    don't support owned entities.") on SQL Server, PostgreSQL and MySQL; SQLite updates
+    them. An owned type declared on a derived type throws `NotSupportedException` on all
+    providers before the first statement.
+  - Only TPH is supported; TPT and TPC have no special handling and no check.

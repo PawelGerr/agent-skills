@@ -146,6 +146,24 @@ sealed class ArchiveTables : IBulkOperationTableNameProvider
 await ctx.BulkInsertAsync(products, new SqlServerBulkInsertOptions { TableNameProvider = new ArchiveTables() });
 ```
 
+### Table-per-hierarchy (TPH) entities
+
+A collection typed as the base type of a TPH hierarchy may contain instances of all
+types of the hierarchy. The entities need not be attached. Select a member of a
+derived type through a cast (`as` works as well).
+
+```csharp
+// Circle : Shape and Rectangle : Shape, one table "Shapes" with a discriminator
+List<Shape> shapes =
+[
+   new Circle { Id = Guid.NewGuid(), Name = "c1", Radius = 3 },
+   new Rectangle { Id = Guid.NewGuid(), Name = "r1", Width = 4, Height = 5 },
+];
+
+await ctx.BulkInsertAsync(shapes); // columns of all types + discriminator
+await ctx.BulkInsertAsync(shapes, s => new { s.Id, s.Name, ((Circle)s).Radius });
+```
+
 ## Notes & pitfalls
 
 - **Enable the feature** (`AddBulkOperationSupport()`), or the method throws at
@@ -228,3 +246,39 @@ await ctx.BulkInsertAsync(products, new SqlServerBulkInsertOptions { TableNamePr
 - The collection overload is **`DbContext.BulkInsertAsync(collection)`**. The
   similarly-named **`DbSet<T>.BulkInsertAsync(IQueryable source, map)`** is a
   *different* feature (insert from query) — see `Bulk-Insert-from-Query.md`.
+- **Table-per-hierarchy (TPH)** (all providers; hierarchy mode = the entity type of
+  `T` has a discriminator):
+  - Columns: the default columns are the columns of `T`, its base types and its derived
+    types. A column that two sibling types share is written once, and every row writes
+    the property of its own type. A column that the type of a row does not have gets NULL.
+  - Type of a row: resolved like `SaveChanges` (`FindRuntimeEntityType`): the CLR type
+    or its nearest mapped base class, so an unmapped subclass is written as its nearest
+    mapped type.
+  - Discriminator: always written, also when `PropertiesToInsert` does not name it. The
+    value is the model value of the type of the row; a CLR discriminator property and
+    the change tracker are never read, so a wrong CLR value is replaced.
+  - `Include`/`Exclude` accept `s => ((Derived)s).Member` (also `as`, also in an
+    anonymous object). A member of one sibling selects the shared column. `Exclude` of
+    a CLR discriminator throws `InvalidOperationException` ("… cannot be excluded …").
+    A cast member on an entity type without a discriminator throws
+    `NotSupportedException`. A user-defined conversion or an unrelated cast keeps
+    `NotSupportedException` ("Complex projections are not supported.").
+  - A row whose type is not a concrete type of `T` (abstract type, or a sibling branch
+    of a mid-level `T`) throws `InvalidOperationException` ("… is not a concrete entity
+    type of …"). The check runs while the rows are streamed, so earlier rows are already
+    sent. Atomicity as for every other source exception: PostgreSQL COPY aborts as a
+    whole, an own transaction of the operation rolls back, a caller transaction keeps
+    the sent rows until the caller rolls back, `SqlBulkCopy` without a transaction keeps
+    the sent batches.
+  - Owned types on `T` or its base types are written. An owned type declared on a
+    derived type throws `NotSupportedException` ("The owned type '…' is declared on a
+    derived type of '…'. …") before the first row.
+  - A root type that is not mapped to a table throws `InvalidOperationException`
+    ("… is not mapped to a table.").
+  - A replaced `IEntityDataReaderFactory` must implement the overload
+    `Create<T>(DbContext, IEntityType, IEnumerable<T>, IReadOnlyList<PropertyWithNavigations>, bool)`;
+    otherwise a TPH entity type throws `NotSupportedException`. Other entity types work
+    with the old overload alone.
+  - Shadow properties other than the discriminator still need an attached entity.
+  - Only TPH is supported. TPT and TPC have no special handling and no check; they are
+    handled like entity types without inheritance.

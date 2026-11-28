@@ -157,6 +157,19 @@ await using var temp = await ctx.BulkInsertIntoTempTableAsync(rows,
    });
 ```
 
+### Table-per-hierarchy (TPH) entities
+
+A regular TPH entity type works without `ConfigureTempTableEntity<T>()`.
+
+```csharp
+// Circle : Shape and Rectangle : Shape, one table "Shapes" with a discriminator
+List<Shape> shapes = [ new Circle { Id = Guid.NewGuid(), Name = "c1", Radius = 3 },
+                       new Rectangle { Id = Guid.NewGuid(), Name = "r1", Width = 4, Height = 5 } ];
+
+await using var tempTable = await ctx.BulkInsertIntoTempTableAsync(shapes);
+List<Shape> loaded = await tempTable.Query.ToListAsync(); // a Circle and a Rectangle
+```
+
 ## Notes & pitfalls
 
 - Complex types (`ComplexProperty`, class or struct, nested allowed) in the row
@@ -223,3 +236,16 @@ await using var temp = await ctx.BulkInsertIntoTempTableAsync(rows,
   `'[-]HH:mm:ss.ffffff'` with the total hours, so a negative value and a value of 24 hours or
   more keep their value; an `AUTO_INCREMENT` column of a temp table entity must be part
   of the primary key (`NotSupportedException` otherwise); a temp table has no schema.
+- **Table-per-hierarchy (TPH)** (all providers): the temp table has the columns of `T`,
+  its base types and its derived types (a shared column once) and always the
+  discriminator, also with `PropertiesToInsert` and
+  `UsePropertiesToInsertForTempTableCreation = true`. The discriminator value is the
+  model value of the type of the row. `tempTable.Query` reads every row back as its
+  own type; for a derived `T` it filters on the discriminator. Cast members, invalid
+  rows and their atomicity as in `Bulk-Insert.md`; `Exclude` of a CLR discriminator
+  throws `InvalidOperationException`; a cast member in the primary key of the temp
+  table throws `NotSupportedException`. All types of one hierarchy share one sequence
+  of temp table names, so two temp tables of two types get different names on one
+  connection. Owned types of the base types of `T` count as owned types of `T`, so
+  they throw "Temp tables don't support owned entities."; an owned type on a derived
+  type throws `NotSupportedException` as well. Only TPH is supported.

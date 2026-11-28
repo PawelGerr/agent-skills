@@ -152,6 +152,23 @@ supported, see the notes below), so `ForRootEntity` covers the table override.
 `IBulkOperationTableNameProvider.Create(getTableName)` and a custom
 `IBulkOperationTableNameProvider` work as well; they are called for the root entity type.
 
+### Table-per-hierarchy (TPH) entities
+
+```csharp
+// Circle : Shape and Rectangle : Shape, one table "Shapes" with a discriminator
+List<Shape> shapes =
+[
+   new Circle { Id = existingCircleId, Name = "c1", Radius = 5 },
+   new Rectangle { Id = Guid.NewGuid(), Name = "r1", Width = 6, Height = 7 },
+];
+
+// insert part writes the discriminator, update part never sets it
+await ctx.BulkInsertOrUpdateAsync(shapes);
+await ctx.BulkInsertOrUpdateAsync(shapes,
+                                  propertiesToInsert: s => new { s.Id, s.Name, ((Circle)s).Radius },
+                                  propertiesToUpdate: s => ((Circle)s).Radius);
+```
+
 ## Notes & pitfalls
 
 - **Enable the feature** (`AddBulkOperationSupport()`), or the method throws at
@@ -243,3 +260,20 @@ supported, see the notes below), so `ForRootEntity` covers the table override.
   work — `BulkInsertAsync` the new rows and update existing rows' owned columns via
   EF Core's native `ExecuteUpdateAsync` — or restructure the owned type into scalar
   properties.
+- **Table-per-hierarchy (TPH)** (all providers): the insert part follows
+  `Bulk-Insert.md` (the discriminator is always written with the model value), the
+  update part follows `Bulk-Update.md` (the discriminator is never set;
+  `PropertiesToUpdate` that includes a CLR discriminator throws
+  `InvalidOperationException`; `Exclude` of it has no effect for the update part). A
+  shared column that `PropertiesToInsert` selects through one sibling and
+  `PropertiesToUpdate` through the other appears once in every statement. The type of
+  the existing row is not checked (caller responsibility). An upsert through a derived
+  `T` with an owned type on a base type throws `NotSupportedException` ("Temp tables
+  don't support owned entities.") on SQL Server, PostgreSQL and MySQL. An owned type
+  declared on a derived type throws `NotSupportedException` on all providers.
+- **SQL Server, custom `IEntityPropertiesProvider` as `PropertiesToUpdate`:** the
+  `MERGE` update set comes from its update list (`GetPropertiesForUpdate`). When that
+  list has a column that its insert and temp table lists omit and both
+  `PropertiesToInsert` and `PropertiesToUpdate` are set, the `MERGE` fails with
+  "Invalid column name". Return every update column also in the insert and temp table
+  lists; the built-in `Include`/`Exclude` do this.
