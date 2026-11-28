@@ -248,4 +248,5 @@ List<Shape> loaded = await tempTable.Query.ToListAsync(); // a Circle and a Rect
   of temp table names, so two temp tables of two types get different names on one
   connection. Owned types of the base types of `T` count as owned types of `T`, so
   they throw "Temp tables don't support owned entities."; an owned type on a derived
-  type throws `NotSupportedException` as well. Only TPH is supported.
+  type throws `NotSupportedException` as well. A shadow property other than the
+  discriminator still needs an attached entity. Only TPH is supported.

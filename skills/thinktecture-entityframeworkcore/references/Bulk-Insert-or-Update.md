@@ -165,7 +165,8 @@ List<Shape> shapes =
 // insert part writes the discriminator, update part never sets it
 await ctx.BulkInsertOrUpdateAsync(shapes);
 await ctx.BulkInsertOrUpdateAsync(shapes,
-                                  propertiesToInsert: s => new { s.Id, s.Name, ((Circle)s).Radius },
+                                  propertiesToInsert: s => new { s.Id, s.Name, ((Circle)s).Radius,
+                                                                 ((Rectangle)s).Width, ((Rectangle)s).Height },
                                   propertiesToUpdate: s => ((Circle)s).Radius);
 ```
 
@@ -270,10 +271,16 @@ await ctx.BulkInsertOrUpdateAsync(shapes,
   the existing row is not checked (caller responsibility). An upsert through a derived
   `T` with an owned type on a base type throws `NotSupportedException` ("Temp tables
   don't support owned entities.") on SQL Server, PostgreSQL and MySQL. An owned type
-  declared on a derived type throws `NotSupportedException` on all providers.
-- **SQL Server, custom `IEntityPropertiesProvider` as `PropertiesToUpdate`:** the
-  `MERGE` update set comes from its update list (`GetPropertiesForUpdate`). When that
-  list has a column that its insert and temp table lists omit and both
-  `PropertiesToInsert` and `PropertiesToUpdate` are set, the `MERGE` fails with
-  "Invalid column name". Return every update column also in the insert and temp table
-  lists; the built-in `Include`/`Exclude` do this.
+  declared on a derived type throws `NotSupportedException` on all providers. A row
+  whose type is not a concrete type of `T` throws `InvalidOperationException`; SQL
+  Server, PostgreSQL and MySQL fill the staging temp table first, so the target table
+  is unchanged; SQLite has already written the earlier rows (its own transaction rolls
+  them back, a caller transaction keeps them).
+- **SQL Server, custom `IEntityPropertiesProvider` as `PropertiesToUpdate`, entity type
+  without a discriminator:** the `MERGE` update set comes from its update list
+  (`GetPropertiesForUpdate`), the staging temp table from the temp table lists
+  (`GetPropertiesForTempTable`) of `PropertiesToInsert` and `PropertiesToUpdate`. When
+  `PropertiesToInsert` is set and an update column is in neither temp table list, the
+  `MERGE` fails with "Invalid column name" (without `PropertiesToInsert` the temp table
+  has all columns). Return every update column also in the temp table and insert lists;
+  the built-in `Include`/`Exclude` do this. TPH entity types are not affected.

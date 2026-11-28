@@ -161,7 +161,8 @@ List<Shape> shapes =
 ];
 
 await ctx.BulkInsertAsync(shapes); // columns of all types + discriminator
-await ctx.BulkInsertAsync(shapes, s => new { s.Id, s.Name, ((Circle)s).Radius });
+await ctx.BulkInsertAsync(shapes, s => new { s.Id, s.Name, ((Circle)s).Radius,
+                                              ((Rectangle)s).Width, ((Rectangle)s).Height });
 ```
 
 ## Notes & pitfalls
@@ -251,7 +252,7 @@ await ctx.BulkInsertAsync(shapes, s => new { s.Id, s.Name, ((Circle)s).Radius })
   - Columns: the default columns are the columns of `T`, its base types and its derived
     types. A column that two sibling types share is written once, and every row writes
     the property of its own type. A column that the type of a row does not have gets NULL.
-  - Type of a row: resolved like `SaveChanges` (`FindRuntimeEntityType`): the CLR type
+  - Type of a row: resolved by the rule of `SaveChanges` (`FindRuntimeEntityType`): the CLR type
     or its nearest mapped base class, so an unmapped subclass is written as its nearest
     mapped type.
   - Discriminator: always written, also when `PropertiesToInsert` does not name it. The
@@ -261,8 +262,10 @@ await ctx.BulkInsertAsync(shapes, s => new { s.Id, s.Name, ((Circle)s).Radius })
     anonymous object). A member of one sibling selects the shared column. `Exclude` of
     a CLR discriminator throws `InvalidOperationException` ("… cannot be excluded …").
     A cast member on an entity type without a discriminator throws
-    `NotSupportedException`. A user-defined conversion or an unrelated cast keeps
-    `NotSupportedException` ("Complex projections are not supported.").
+    `NotSupportedException`. A cast to a derived CLR type that is not an entity type of
+    the hierarchy (an unmapped subclass) throws `InvalidOperationException` ("… is not an
+    entity type of the hierarchy of …"). A user-defined conversion or an unrelated cast
+    keeps `NotSupportedException` ("Complex projections are not supported.").
   - A row whose type is not a concrete type of `T` (abstract type, or a sibling branch
     of a mid-level `T`) throws `InvalidOperationException` ("… is not a concrete entity
     type of …"). The check runs while the rows are streamed, so earlier rows are already
@@ -278,7 +281,7 @@ await ctx.BulkInsertAsync(shapes, s => new { s.Id, s.Name, ((Circle)s).Radius })
   - A replaced `IEntityDataReaderFactory` must implement the overload
     `Create<T>(DbContext, IEntityType, IEnumerable<T>, IReadOnlyList<PropertyWithNavigations>, bool)`;
     otherwise a TPH entity type throws `NotSupportedException`. Other entity types work
-    with the old overload alone.
+    with the overload without `IEntityType` alone.
   - Shadow properties other than the discriminator still need an attached entity.
   - Only TPH is supported. TPT and TPC have no special handling and no check; they are
     handled like entity types without inheritance.

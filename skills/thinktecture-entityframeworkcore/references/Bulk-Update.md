@@ -283,8 +283,13 @@ await ctx.BulkUpdateAsync(shapes, propertiesToUpdate: s => new { s.Name, ((Circl
 - To update from a server-side query instead of in-memory data (e.g. set target
   columns from a joined source set), use **`DbSet<T>.BulkUpdateAsync(IQueryable source, …)`**
   — a different API — see `Bulk-Update-from-Query.md`.
-- **Table-per-hierarchy (TPH)** (all providers): column union, type of a row, cast
-  members and invalid rows as in `Bulk-Insert.md`. Update rules:
+- **Table-per-hierarchy (TPH)** (all providers): column union, type of a row and cast
+  members as in `Bulk-Insert.md`. Update rules:
+  - A row whose type is not a concrete type of `T` throws `InvalidOperationException`.
+    SQL Server, PostgreSQL and MySQL fill the staging temp table first, so the target
+    table is unchanged. SQLite writes the target rows one after another: the rows before
+    the invalid row are written; its own transaction rolls them back, a caller
+    transaction keeps them until the caller rolls back.
   - A full update sets all columns of the union except keys and discriminator. In a
     full and a partial update, a column that the type of a row does not have is set
     to NULL.
