@@ -261,10 +261,13 @@ await ctx.BulkInsertAsync(shapes, s => new { s.Id, s.Name, ((Circle)s).Radius,
   - `Include`/`Exclude` accept `s => ((Derived)s).Member` (also `as`, also in an
     anonymous object). A member of one sibling selects the shared column. `Exclude` of
     a CLR discriminator throws `InvalidOperationException` ("… cannot be excluded …").
-    A cast member on an entity type without a discriminator throws
-    `NotSupportedException`. A cast to a derived CLR type that is not an entity type of
-    the hierarchy (an unmapped subclass) throws `InvalidOperationException` ("… is not an
-    entity type of the hierarchy of …"). A user-defined conversion or an unrelated cast
+    A cast member that an entity type without a discriminator does not have throws
+    `NotSupportedException`. A cast to an unmapped subclass selects the member of the
+    nearest mapped base type of the subclass (the rule of the type of a row); the same
+    holds for a `MemberInfo` passed to `Include(IReadOnlyList<MemberInfo>)` whose
+    `ReflectedType` is a subclass or a proxy type, also without a discriminator. When the
+    nearest mapped base type is not an entity type of the hierarchy, the selection throws
+    `InvalidOperationException` ("… is not an entity type of the hierarchy of …"). A user-defined conversion or an unrelated cast
     keeps `NotSupportedException` ("Complex projections are not supported.").
   - A row whose type is not a concrete type of `T` (abstract type, or a sibling branch
     of a mid-level `T`) throws `InvalidOperationException` ("… is not a concrete entity
@@ -275,7 +278,10 @@ await ctx.BulkInsertAsync(shapes, s => new { s.Id, s.Name, ((Circle)s).Radius,
     the sent batches.
   - Owned types on `T` or its base types are written. An owned type declared on a
     derived type throws `NotSupportedException` ("The owned type '…' is declared on a
-    derived type of '…'. …") before the first row.
+    derived type of '…'. …") before the first row. With an owned type on `T` or a base
+    type, `Exclude` throws `NotSupportedException` ("The entity '…' must not contain
+    owned entities."), as without inheritance; `Include` throws it for temp table
+    columns (`PropertiesToInclude`) and key properties.
   - A root type that is not mapped to a table throws `InvalidOperationException`
     ("… is not mapped to a table.").
   - A replaced `IEntityDataReaderFactory` must implement the overload

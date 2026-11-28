@@ -270,7 +270,8 @@ await ctx.BulkInsertOrUpdateAsync(shapes,
   `PropertiesToUpdate` through the other appears once in every statement. The type of
   the existing row is not checked (caller responsibility). An upsert through a derived
   `T` with an owned type on a base type throws `NotSupportedException` ("Temp tables
-  don't support owned entities.") on SQL Server, PostgreSQL and MySQL. An owned type
+  don't support owned entities.") on SQL Server, PostgreSQL and MySQL; SQLite writes the
+  inlined owned type of the base type. An owned type
   declared on a derived type throws `NotSupportedException` on all providers. A row
   whose type is not a concrete type of `T` throws `InvalidOperationException`; SQL
   Server, PostgreSQL and MySQL fill the staging temp table first, so the target table
