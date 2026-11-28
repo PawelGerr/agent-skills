@@ -159,7 +159,7 @@ await using var temp = await ctx.BulkInsertIntoTempTableAsync(rows,
 
 ### Table-per-hierarchy (TPH) entities
 
-A regular TPH entity type works without `ConfigureTempTableEntity<T>()`.
+A regular TPH entity type works without `ConfigureTempTableEntity<T>()`. Overview of all operations with inheritance: `Entity-Inheritance.md`.
 
 ```csharp
 // Circle : Shape and Rectangle : Shape, one table "Shapes" with a discriminator
@@ -243,8 +243,10 @@ List<Shape> loaded = await tempTable.Query.ToListAsync(); // a Circle and a Rect
   model value of the type of the row. `tempTable.Query` reads every row back as its
   own type; for a derived `T` it filters on the discriminator. Cast members, invalid
   rows and their atomicity as in `Bulk-Insert.md`; `Exclude` of a CLR discriminator
-  throws `InvalidOperationException`; a cast member in the primary key of the temp
-  table throws `NotSupportedException`. All types of one hierarchy share one sequence
+  throws `InvalidOperationException`; a member of the primary key of the temp table
+  (`IPrimaryKeyPropertiesProvider`) must be declared on `T` or a base type of `T`, also
+  through a cast (`IPrimaryKeyPropertiesProvider.From<Shape>(s => ((Circle)s).Id)`); a
+  member declared on a derived type throws `NotSupportedException`. All types of one hierarchy share one sequence
   of temp table names, so two temp tables of two types get different names on one
   connection. Owned types of the base types of `T` count as owned types of `T`, so
   they throw "Temp tables don't support owned entities."; an owned type on a derived

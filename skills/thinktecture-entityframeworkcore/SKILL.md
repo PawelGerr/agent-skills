@@ -2,7 +2,8 @@
 name: thinktecture-entityframeworkcore
 description: >-
   Use when writing or reviewing C# Entity Framework Core code that uses the
-  Thinktecture.EntityFrameworkCore packages — bulk insert/update/upsert, bulk
+  Thinktecture.EntityFrameworkCore packages — bulk insert/update/upsert (also of
+  table-per-hierarchy (TPH) inheritance with base and derived entities), bulk
   insert/update from a query, temp tables, collection parameters, window
   functions (RowNumber / NTile / aggregates), table hints, nested transactions,
   truncate, multi-tenant databases, runtime schema changes, or migration helpers
@@ -136,7 +137,7 @@ Provider availability for each feature is in the matrices in §2 and §6.
 | Bulk insert (from in-memory entities) | `references/Bulk-Insert.md` |
 | Bulk update (from in-memory entities) | `references/Bulk-Update.md` |
 | Bulk insert-or-update (upsert) | `references/Bulk-Insert-or-Update.md` |
-| Table-per-hierarchy (TPH) entities in bulk insert/update/upsert and temp tables | `references/Bulk-Insert.md` (rules), `references/Bulk-Update.md`, `references/Bulk-Insert-or-Update.md`, `references/Temp-Tables.md` |
+| Entity inheritance: table-per-hierarchy (TPH) entities (base and derived types, discriminator) in bulk insert/update/upsert and temp tables | `references/Entity-Inheritance.md` (overview), `references/Bulk-Insert.md` (rules), `references/Bulk-Update.md`, `references/Bulk-Insert-or-Update.md`, `references/Temp-Tables.md` |
 | Bulk **insert from a query** | `references/Bulk-Insert-from-Query.md` |
 | Bulk **update from a query** | `references/Bulk-Update-from-Query.md` |
 | Temp tables | `references/Temp-Tables.md` |
@@ -169,6 +170,11 @@ Source of the rows?
     └─ Update .................... dbSet.BulkUpdateAsync(sourceQuery, …)    → references/Bulk-Update-from-Query.md
 ```
 
+- **A list with base and derived entities** (TPH inheritance, e.g. `List<Shape>`
+  with `Circle` and `Rectangle`): use the same in-memory methods with one call for
+  the whole list. The discriminator is written from the model and never updated;
+  select members of derived types through a cast (`s => ((Circle)s).Radius`).
+  TPT and TPC are not supported → references/Entity-Inheritance.md
 - **Bulk from data** (`SqlBulkCopy` / COPY / batched INSERT; MySQL: multi-row
   INSERT or `MySqlBulkCopy`) is the fastest way to push a large in-memory
   collection into the database.
@@ -231,16 +237,16 @@ transaction implicitly, so `TruncateTableAsync<T>()` throws inside a transaction
 | Window function used directly in `Where` | EF cannot translate / client evaluation | Project the window result, call `.AsSubQuery()`, then `Where` on it (→ references/Window-Functions.md) |
 | Windowed aggregate on SQLite | `Sum`/`Average`/`Min`/`Max` fail to translate | SQLite supports only `RowNumber`/`NTile`; compute the aggregate with a correlated subquery or in application code, or run on SQL Server/PostgreSQL/MySQL for native windowed aggregates |
 | Owned types in bulk **update**/**upsert** | SQL Server/PostgreSQL/MySQL: `NotSupportedException` ("Temp tables don't support owned entities"; MySQL for separate tables: "MySQL bulk update and upsert do not support owned entities mapped to separate tables."); SQLite upsert with owned types in separate tables: `NotSupportedException` ("…no properties for performing the update") | Bulk insert supports owned entities on all providers. SQLite bulk update supports all owned kinds, SQLite upsert only inlined ones. Otherwise update those columns via native `ExecuteUpdateAsync`, or flatten the owned type into scalar properties (→ references/Bulk-Update.md, references/Bulk-Insert-or-Update.md) |
-| TPH collection with an instance whose entity type is not a concrete type of `T` (abstract type, sibling branch of a mid-level `T`) | `InvalidOperationException` ("… is not a concrete entity type of …") while the rows are streamed; earlier rows are already sent | Type the collection as a common base type, or filter the input; use a transaction for atomicity (→ references/Bulk-Insert.md) |
-| TPH `PropertiesToUpdate` that includes a CLR discriminator | `InvalidOperationException` ("… is the discriminator. It is read-only after it has been saved …") | Remove the discriminator; it is never updated (→ references/Bulk-Update.md) |
-| TPH `Exclude` of a CLR discriminator in `PropertiesToInsert` or a temp table | `InvalidOperationException` ("… cannot be excluded, because it is written for every row of a table-per-hierarchy (TPH) mapping.") | Keep the discriminator; it is always written with the model value (→ references/Bulk-Insert.md) |
-| Cast member `((Derived)x).Member` in `KeyProperties`/`propertiesToMatchOn` or in the primary key of a temp table | `NotSupportedException` ("… cannot be used as a key property …" / "Complex projections are not supported.") | Use key members of the root type (→ references/Bulk-Update.md) |
-| Cast member `((Derived)x).Member` that an entity type without a discriminator (TPT, TPC, plain class hierarchy) does not have | `NotSupportedException` ("Members of derived types are supported for entity types with a table-per-hierarchy (TPH) mapping only. …") | Use members of `T`; only TPH is supported (→ references/Bulk-Insert.md) |
-| TPH owned type declared on a derived type | `NotSupportedException` ("The owned type '…' is declared on a derived type of '…'. …") before the first statement | Declare the owned type on the type of the collection or a base type, or write these rows with `SaveChanges` (→ references/Bulk-Insert.md) |
-| TPH bulk update/upsert or temp table through a derived `T` with an owned type on a base type | `NotSupportedException` ("Temp tables don't support owned entities."): bulk update and upsert on SQL Server/PostgreSQL/MySQL (SQLite update writes the owned columns); a temp table (`BulkInsertIntoTempTableAsync`, `CreateTempTableAsync`) on all providers, also SQLite | Same workaround as for owned types of `T` (→ references/Bulk-Update.md, references/Temp-Tables.md) |
-| Cast member `((Derived)x).Member` whose nearest mapped base type is not an entity type of the hierarchy (an unmapped subclass resolves to its nearest mapped base type) | `InvalidOperationException` ("… is not an entity type of the hierarchy of …") | Cast to an entity type of the hierarchy (→ references/Bulk-Insert.md) |
-| TPH root type that is not mapped to a table | `InvalidOperationException` ("… is not mapped to a table.") | Map the hierarchy to a table (→ references/Bulk-Insert.md) |
-| Replaced `IEntityDataReaderFactory` that implements only the overload without `IEntityType`, used for a TPH entity type | `NotSupportedException` ("… must implement the overload 'Create<T>(DbContext, IEntityType, …)' …") | Implement the overload with `IEntityType` (→ references/Bulk-Insert.md) |
+| TPH collection with an instance whose entity type is not a concrete type of `T` (abstract type, sibling branch of a mid-level `T`) | `InvalidOperationException` ("… is not a concrete entity type of …") while the rows are streamed; earlier rows are already sent | Type the collection as a common base type, or filter the input; use a transaction for atomicity (→ references/Entity-Inheritance.md, references/Bulk-Insert.md) |
+| TPH `PropertiesToUpdate` that includes a CLR discriminator | `InvalidOperationException` ("… is the discriminator. It is read-only after it has been saved …") | Remove the discriminator; it is never updated (→ references/Entity-Inheritance.md, references/Bulk-Update.md) |
+| TPH `Exclude` of a CLR discriminator in `PropertiesToInsert` or a temp table | `InvalidOperationException` ("… cannot be excluded, because it is written for every row of a table-per-hierarchy (TPH) mapping.") | Keep the discriminator; it is always written with the model value (→ references/Entity-Inheritance.md, references/Bulk-Insert.md) |
+| TPH key member (`KeyProperties`/`propertiesToMatchOn`, `IPrimaryKeyPropertiesProvider` of a temp table) that is declared on a derived type, e.g. `((Circle)x).Radius` | `NotSupportedException` ("… cannot be used as a key property …") | Use a key member that is declared on `T` or a base type of `T`; it also works through a cast (`((Circle)x).Id`) (→ references/Entity-Inheritance.md, references/Bulk-Update.md) |
+| Cast member `((Derived)x).Member` that an entity type without a discriminator (TPT, TPC, plain class hierarchy) does not have | `NotSupportedException` ("Members of derived types are supported for entity types with a table-per-hierarchy (TPH) mapping only. …") | Use members of `T`; only TPH is supported (→ references/Entity-Inheritance.md, references/Bulk-Insert.md) |
+| TPH owned type declared on a derived type | `NotSupportedException` ("The owned type '…' is declared on a derived type of '…'. …") before the first statement | Declare the owned type on the type of the collection or a base type, or write these rows with `SaveChanges` (→ references/Entity-Inheritance.md, references/Bulk-Insert.md) |
+| TPH bulk update/upsert or temp table through a derived `T` with an owned type on a base type | `NotSupportedException` ("Temp tables don't support owned entities."): bulk update and upsert on SQL Server/PostgreSQL/MySQL (SQLite update and upsert write the inlined owned columns); a temp table (`BulkInsertIntoTempTableAsync`, `CreateTempTableAsync`) on all providers, also SQLite | Same workaround as for owned types of `T` (→ references/Entity-Inheritance.md, references/Bulk-Update.md, references/Temp-Tables.md) |
+| Cast member `((Derived)x).Member` whose nearest mapped base type is not an entity type of the hierarchy (an unmapped subclass resolves to its nearest mapped base type) | `InvalidOperationException` ("… is not an entity type of the hierarchy of …") | Cast to an entity type of the hierarchy (→ references/Entity-Inheritance.md, references/Bulk-Insert.md) |
+| TPH root type that is not mapped to a table | `InvalidOperationException` ("… is not mapped to a table.") | Map the hierarchy to a table (→ references/Entity-Inheritance.md, references/Bulk-Insert.md) |
+| Replaced `IEntityDataReaderFactory` that implements only the overload without `IEntityType`, used for a TPH entity type | `NotSupportedException` ("… must implement the overload 'Create<T>(DbContext, IEntityType, …)' …") | Implement the overload with `IEntityType` (→ references/Entity-Inheritance.md, references/Bulk-Insert.md) |
 | SQL Server upsert of an entity type without a discriminator, with `PropertiesToInsert` set and a custom `IEntityPropertiesProvider` as `PropertiesToUpdate` whose update column is in neither temp table list (`GetPropertiesForTempTable`) | `SqlException` "Invalid column name" from the `MERGE`; TPH entity types are not affected | Return every update column also in the temp table and insert lists (→ references/Bulk-Insert-or-Update.md) |
 | Overriding the table with `TableName`/`Schema` or a `ForRootEntity*` factory when owned types are mapped to separate tables | `InvalidOperationException` ("override the table of the root entity only"); the obsolete `TableName`/`Schema` also raise CS0618 | Set `TableNameProvider` instead (`IBulkOperationTableNameProvider.Create(t => ...)` or an own implementation); it is called for the root entity type and for every separately mapped owned type (→ references/Bulk-Insert.md) |
 | Replacing the obsolete `TableName = "X"` by `ForRootEntity("X")` | The schema of the EF Core model is dropped and the operation writes to the database default schema | `ForRootEntityWithDefaultSchema("X")` keeps the model schema; `ForRootEntityWithDefaultName(schema)` replaces `Schema` alone; `ForRootEntity(name, schema)` replaces both; for a temp table entity use `ForRootEntity(name, schema)`, because `ForRootEntityWithDefaultSchema` throws there (→ references/Bulk-Insert.md) |
@@ -280,6 +286,7 @@ transaction implicitly, so `TruncateTableAsync<T>()` throws inside a transaction
 |---------|:---:|:---:|:---:|:---:|
 | Bulk Insert / Update / Upsert | ✔ | ✔ | ✔ | ✔ |
 | Bulk Insert / Update from Query | ✔ | ✔ | ✔ | ✔ |
+| TPH inheritance in entity-based bulk operations and temp tables | ✔ | ✔ | ✔ | ✔ |
 | Temp Tables | ✔ | ✔ | ✔ | ✔ |
 | Collection Parameters | ✔ | ✔ | ✔ | — |
 | Window Functions | ✔ | ✔ | ✔ | ✔ ¹ |

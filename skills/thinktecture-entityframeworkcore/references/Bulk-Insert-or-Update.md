@@ -154,6 +154,8 @@ supported, see the notes below), so `ForRootEntity` covers the table override.
 
 ### Table-per-hierarchy (TPH) entities
 
+Overview of all operations with inheritance: `Entity-Inheritance.md`.
+
 ```csharp
 // Circle : Shape and Rectangle : Shape, one table "Shapes" with a discriminator
 List<Shape> shapes =
@@ -267,7 +269,8 @@ await ctx.BulkInsertOrUpdateAsync(shapes,
   `PropertiesToUpdate` that includes a CLR discriminator throws
   `InvalidOperationException`; `Exclude` of it has no effect for the update part). A
   shared column that `PropertiesToInsert` selects through one sibling and
-  `PropertiesToUpdate` through the other appears once in every statement. The type of
+  `PropertiesToUpdate` through the other appears once in every statement. Key members
+  (`KeyProperties`/`propertiesToMatchOn`) follow the rule of `Bulk-Update.md`. The type of
   the existing row is not checked (caller responsibility). An upsert through a derived
   `T` with an owned type on a base type throws `NotSupportedException` ("Temp tables
   don't support owned entities.") on SQL Server, PostgreSQL and MySQL; SQLite writes the

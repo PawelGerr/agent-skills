@@ -150,7 +150,7 @@ await ctx.BulkInsertAsync(products, new SqlServerBulkInsertOptions { TableNamePr
 
 A collection typed as the base type of a TPH hierarchy may contain instances of all
 types of the hierarchy. The entities need not be attached. Select a member of a
-derived type through a cast (`as` works as well).
+derived type through a cast (`as` works as well). Overview of all operations with inheritance: `Entity-Inheritance.md`.
 
 ```csharp
 // Circle : Shape and Rectangle : Shape, one table "Shapes" with a discriminator
@@ -263,8 +263,8 @@ await ctx.BulkInsertAsync(shapes, s => new { s.Id, s.Name, ((Circle)s).Radius,
     a CLR discriminator throws `InvalidOperationException` ("… cannot be excluded …").
     A cast member that an entity type without a discriminator does not have throws
     `NotSupportedException`. A cast to an unmapped subclass selects the member of the
-    nearest mapped base type of the subclass (the rule of the type of a row); the same
-    holds for a `MemberInfo` passed to `Include(IReadOnlyList<MemberInfo>)` whose
+    nearest mapped base type of the subclass. This is the same rule as for the type of
+    a row. The same rule holds for a `MemberInfo` passed to `Include(IReadOnlyList<MemberInfo>)` whose
     `ReflectedType` is a subclass or a proxy type, also without a discriminator. When the
     nearest mapped base type is not an entity type of the hierarchy, the selection throws
     `InvalidOperationException` ("… is not an entity type of the hierarchy of …"). A user-defined conversion or an unrelated cast

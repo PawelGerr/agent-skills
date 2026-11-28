@@ -175,6 +175,8 @@ await ctx.BulkUpdateAsync(products, new SqliteBulkUpdateOptions { TableNameProvi
 
 ### Table-per-hierarchy (TPH) entities
 
+Overview of all operations with inheritance: `Entity-Inheritance.md`.
+
 ```csharp
 // Circle : Shape and Rectangle : Shape, one table "Shapes" with a discriminator
 List<Shape> shapes =
@@ -297,8 +299,10 @@ await ctx.BulkUpdateAsync(shapes, propertiesToUpdate: s => new { s.Name, ((Circl
     `PropertiesToUpdate` that includes a CLR discriminator throws
     `InvalidOperationException` ("… is the discriminator. It is read-only after it has
     been saved …"). `Exclude` of a CLR discriminator has no effect.
-  - A cast member in `KeyProperties`/`propertiesToMatchOn` throws `NotSupportedException`
-    ("… cannot be used as a key property …").
+  - A member in `KeyProperties`/`propertiesToMatchOn` must be declared on `T` or a base
+    type of `T`; it also works through a cast (`s => ((Circle)s).Id`) or a `MemberInfo`
+    of a derived type, an unmapped subclass or a proxy type. A member declared on a
+    derived type throws `NotSupportedException` ("… cannot be used as a key property …").
   - The type of the existing row is not checked. An entity with another type than its
     row keeps the old discriminator, and the columns are written as above; the caller
     is responsible for passing the type of the existing row.
