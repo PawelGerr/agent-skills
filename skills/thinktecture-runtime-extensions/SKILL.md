@@ -96,6 +96,15 @@ Quick discriminators when unsure:
 - **Don't hand-write what's generated.** Factory methods (`Create`/`TryCreate`/`Validate`),
   equality (`Equals`/`GetHashCode`/`==`/`!=`), conversions, and `Switch`/`Map` come from the
   generator. Writing them yourself causes conflicts or is silently ignored.
+- **Other source generators see only the user's declaration.** Every source generator of a project
+  gets the same input, the hand-written code. Another generator in the same project (e.g.
+  System.Text.Json source generation) therefore sees nothing that this library generates: no
+  generated members, interfaces, modifiers (`sealed`, `readonly`, `closed`/`abstract`) or attributes
+  (`[JsonConverter]`, `[MessagePackFormatter]`, the C# 15 union attribute). A modifier, attribute
+  or interface that the other generator needs is written by hand. Worked cases in
+  `references/framework-integration.md`: `JsonSerializerContext` with regular unions and with keyed
+  Smart Enums / simple Value Objects ("JSON"), and the ASP.NET Core Request Delegate Generator, which
+  needs `IParsable<T>` on the declaration ("ASP.NET Core model binding").
 - **The analyzer guides you.** `TTRESG#####` diagnostics report misuse with precise fixes; many
   have code fixes. Treat an analyzer error as the authoritative instruction, not noise. The full
   table is in https://github.com/PawelGerr/Thinktecture.Runtime.Extensions/wiki/Analyzer-Diagnostics;
