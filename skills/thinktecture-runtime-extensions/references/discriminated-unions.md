@@ -512,9 +512,9 @@ Several settings silently force others:
   stateless reference-type / `Nullable<T>` / type-parameter member without a `struct` or `class` constraint are TTRESG086
   (full list in "C# 15 unions"). `true` → no attribute, no `HasValue`/`TryGetValue`.
 - A written `[System.Runtime.CompilerServices.Union]` → the generator adds no second one; TTRESG085
-  for the requirement rules and for `SkipCSharpUnion = true`. `ConversionFromValue = None`/`Explicit`
-  does not remove the implicit conversion that the compiler adds. The semantic differences (see
-  "C# 15 unions") are warning TTRESG112.
+  for the requirement rules and for `SkipCSharpUnion = true`, warning TTRESG112 for the semantic
+  differences (both kinds are listed in "C# 15 unions"). `ConversionFromValue = None`/`Explicit`
+  does not remove the implicit conversion that the compiler adds.
 
 ## Common pitfalls
 
