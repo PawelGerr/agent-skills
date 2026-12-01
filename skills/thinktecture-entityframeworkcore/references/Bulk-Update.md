@@ -95,7 +95,7 @@ await ctx.BulkUpdateAsync(products, new SqlServerBulkUpdateOptions
 {
    PropertiesToUpdate = IEntityPropertiesProvider.Include<Product>(p => p.Price),
    KeyProperties      = IEntityPropertiesProvider.Include<Product>(p => p.Id),
-   MergeTableHints    = { SqlServerTableHintLimited.HoldLock, SqlServerTableHintLimited.RowLock },
+   MergeTableHints    = { SqlServerTableHintLimited.RowLock }, // HoldLock is in the list by default
    TempTableOptions   =
    {
       BatchSize = 5_000,
@@ -147,8 +147,9 @@ await ctx.BulkUpdateAsync(products, new SqlServerBulkUpdateOptions
 ```
 
 `ForRootEntity` redirects the **root** table only and throws when the operation reaches
-an owned type mapped to a separate table. Rows of the root table may already be written
-at that point. For owned types in separate tables, use `IBulkOperationTableNameProvider.Create`
+an owned type mapped to a separate table. Without a transaction of the caller, SQLite
+rolls back the rows that were written before. Inside a transaction of the caller, these
+rows stay until the caller rolls back. For owned types in separate tables, use `IBulkOperationTableNameProvider.Create`
 or implement `IBulkOperationTableNameProvider`. The provider is called for the root entity
 type and for every separately mapped owned entity type (nested included).
 SQL Server, PostgreSQL and MySQL reject owned types, so the provider is called for the root
@@ -202,6 +203,18 @@ await ctx.BulkUpdateAsync(shapes, propertiesToUpdate: s => new { s.Name, ((Circl
   temp table first), PostgreSQL runs `UPDATE … FROM <temp table>`, MySQL runs
   `UPDATE … INNER JOIN <staging temp table>`, SQLite issues batched `UPDATE`
   statements. The return value is the number of affected rows.
+- **SQL Server `MERGE`:** the same `MERGE` as the upsert, without the insert branch
+  (`WHEN NOT MATCHED`). `MergeTableHints` contains `HoldLock` by default. A nullable key
+  also matches two NULL values. Duplicate keys in the input are not rejected: two
+  entities that match the same row fail with SQL Server error 8672 (the row keeps its
+  values); one entity that matches several rows through a non-unique key updates all of
+  them. Details in `Bulk-Insert-or-Update.md` ("SQL Server `MERGE`").
+- **SQL Server `TempTableOptions.SqlBulkCopyOptions`:** the default is `KeepIdentity`.
+  Keep this flag when you add other flags, for example
+  `SqlBulkCopyOptions.KeepIdentity | SqlBulkCopyOptions.TableLock`. Without it, SQL
+  Server generates new values for a key column that is an identity column (for example
+  an `int` key by convention, or `UseIdentityColumn()`), and the `MERGE` then matches
+  other rows or no rows, without an error.
 - **MySQL staging:** ``CREATE TEMPORARY TABLE <table>_<n> (__ord BIGINT NOT NULL
   AUTO_INCREMENT PRIMARY KEY[, UNIQUE (keys)]) SELECT <columns> FROM <target> LIMIT 0``
   copies type, charset, collation and NOT NULL of the target columns; the rows are
@@ -256,10 +269,12 @@ await ctx.BulkUpdateAsync(shapes, propertiesToUpdate: s => new { s.Name, ((Circl
   and both by `ForRootEntity("X", "s")`; `ForRootEntity("X")` drops the model schema.
   `TableName` alone on a temp table entity uses `entityType.GetSchema()`, but
   `ForRootEntityWithDefaultSchema` throws for it; use `ForRootEntity(tableName, schema)` there.
-  On SQL Server and PostgreSQL no transaction is added by the library. SQLite starts a
-  transaction for performance when none is active, but do not rely on it for atomicity.
-  Atomicity is the responsibility of the caller's transaction. MySQL starts its own
-  transaction when the caller has none.
+- **Transactions:** On SQL Server and PostgreSQL no transaction is added by the library;
+  the target table is changed by one statement (see the `MERGE` bullet for SQL Server).
+  SQLite runs the whole operation, including the owned tables, in its own transaction
+  when the `DbContext` has no current transaction, and an error rolls this transaction
+  back; inside a transaction of the caller, the written rows stay until the caller
+  rolls back. MySQL starts its own transaction when the caller has none.
 - Complex types (`ComplexProperty`, class or struct, nested allowed), also
   nullable (optional) ones, are written like `SaveChanges`: a `null` value writes
   NULL into every member column, and the discriminator column of
@@ -277,8 +292,10 @@ await ctx.BulkUpdateAsync(shapes, propertiesToUpdate: s => new { s.Name, ((Circl
     by their primary key; owned entities must be tracked, e.g. loaded with the owner).
     The root table needs at least one column besides the key, otherwise the generated
     `UPDATE` has an empty `SET` and fails with a syntax error.
-  Entities with shadow properties must be attached to the `DbContext` so the values
-  can be read.
+  Shadow property values are read through `ctx.Entry(entity)` of the `DbContext` that
+  runs the operation; the entity does not have to be added or attached (except the
+  owner of an owned type in a separate table, see
+  `DbContext-Lifetime-and-Change-Tracking.md`).
   **Workaround:** update the owned/mapped columns separately with EF Core's native
   `ExecuteUpdateAsync` (a single-table set-based update), or restructure the model
   so those columns are regular scalar properties rather than an owned type.

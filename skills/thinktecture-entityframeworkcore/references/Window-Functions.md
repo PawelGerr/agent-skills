@@ -7,7 +7,9 @@ Use SQL window functions (`OVER (...)`) directly inside a LINQ projection via
 
 **Enable:** `AddWindowFunctionsSupport()` in `UseSqlServer/UseNpgsql/UseMySql/UseSqlite`.
 MySQL needs version 8.0 or later; for an older configured server version, the first use
-of the `DbContext` throws `InvalidOperationException`.
+of the `DbContext` throws `InvalidOperationException`. From version 7.3 to 10.x,
+`AddRowNumberSupport()` on SQL Server and SQLite is an obsolete alias of
+`AddWindowFunctionsSupport()`; version 11.0 removed it.
 **Namespace:** `using Thinktecture;` (plus the usual `Microsoft.EntityFrameworkCore` for `EF`).
 
 ## Building the `OVER` clause
@@ -113,6 +115,13 @@ var pgBuckets = await ctx.Products
 ## Notes & pitfalls
 
 - **Enable `AddWindowFunctionsSupport()`** or the calls won't translate.
+- **`AddWindowFunctionsSupport()` is independent of `AddBulkOperationSupport()`.**
+  `AddBulkOperationSupport()` does not enable the window functions, and the window
+  functions do not require it. Both can be combined on one options builder:
+  `sqlOptions.AddBulkOperationSupport().AddWindowFunctionsSupport()`.
+- **`Skip`/`Take` are not affected.** The library adds no `ROW_NUMBER` to `Skip` and
+  `Take`; on SQL Server, EF Core still generates `OFFSET ... FETCH NEXT`. The library
+  emits `ROW_NUMBER` only for `EF.Functions.RowNumber`.
 - Window functions can only appear in a **projection** (`Select`). To filter or
   order on the result, project it, call **`.AsSubQuery()`**, then
   `Where`/`OrderBy` on the projected value.

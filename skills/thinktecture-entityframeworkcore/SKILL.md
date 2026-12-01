@@ -22,8 +22,8 @@ features missing from EF Core itself: **bulk operations**, **temp tables**,
 This skill teaches you (the AI agent) how to **consume** these packages in an
 application. It is Markdown guidance only — there is no code to run.
 
-> The library targets **EF Core 11** and **.NET 11**. All public extension
-> methods live in the root `Thinktecture` namespace, so a single
+> The library targets **EF Core 11** and **.NET 11**. The extension methods for
+> application code live in the root `Thinktecture` namespace, so a single
 > `using Thinktecture;` unlocks the entire API surface.
 
 ---
@@ -39,6 +39,25 @@ Install **one** provider package. Each one transitively pulls in the shared
 | PostgreSQL | `Thinktecture.EntityFrameworkCore.PostgreSQL` | `…BulkOperations` → `…Relational` + `Npgsql.EntityFrameworkCore.PostgreSQL` |
 | MySQL (Microting; MariaDB is not tested) | `Thinktecture.EntityFrameworkCore.MySql` | `…BulkOperations` → `…Relational` + `Microting.EntityFrameworkCore.MySql` |
 | SQLite | `Thinktecture.EntityFrameworkCore.Sqlite` | `…Sqlite.Core` → `…BulkOperations` → `…Relational` + `Microsoft.EntityFrameworkCore.Sqlite` |
+
+Reference `Thinktecture.EntityFrameworkCore.Sqlite.Core` directly only when the
+application brings its own SQLite build: it uses `Microsoft.EntityFrameworkCore.Sqlite.Core`,
+which has no native SQLite library. There is no CLI tool and no dotnet tool.
+
+### Versions
+
+Since version 7.0, the major version of the packages equals the major version of EF Core.
+Versions 1.x, 2.x, 3.x and 4.x target EF Core 2.2, 3.1, 5 and 6.
+- 9.x: EF Core 9, `net8.0` (since 9.1.0 also `net9.0`); SqlServer, Sqlite.
+- 10.x: EF Core 10, `net10.0`; SqlServer, Sqlite, Sqlite.Core since 10.0.1,
+  PostgreSQL since 10.1.0, MySql since 10.6.0; TPH since 10.6.0.
+- 11.x: EF Core 11, `net11.0`; SqlServer, PostgreSQL, MySql, Sqlite, Sqlite.Core.
+- From version 7.3 to 10.x, `AddRowNumberSupport` is an obsolete alias of
+  `AddWindowFunctionsSupport`. The packages `…Testing`, `…SqlServer.Testing` and
+  `…Sqlite.Testing` exist up to version 10.x. Version 11.0 removed the alias and these
+  packages.
+
+This skill describes the newest major version.
 
 ---
 
@@ -67,7 +86,7 @@ services.AddDbContext<MyDbContext>(builder => builder
 | Options-builder method | SQL Server | PostgreSQL | MySQL | SQLite | Enables |
 |------------------------|:---:|:---:|:---:|:---:|---------|
 | `AddBulkOperationSupport()` | ✔ | ✔ | ✔ ³ | ✔ | Bulk insert/update/upsert, temp tables, truncate |
-| `AddWindowFunctionsSupport()` | ✔ | ✔ | ✔ | ✔ ² | `EF.Functions.RowNumber/NTile/…` |
+| `AddWindowFunctionsSupport()` | ✔ | ✔ | ✔ | ✔ ² | `EF.Functions.RowNumber/NTile/…`; does not change `Skip`/`Take`; from version 7.3 to 10.x on SQL Server and SQLite: obsolete alias `AddRowNumberSupport()` |
 | `AddCollectionParameterSupport()` | ✔ | ✔ | ✔ | — | Scalar/JSON collection parameters |
 | `AddTableHintSupport()` | ✔ | — | — | — | `query.WithTableHints(…)` |
 | `AddTenantDatabaseSupport<TFactory>()` | ✔ | — | — | — | Per-tenant database names |
@@ -137,7 +156,7 @@ Provider availability for each feature is in the matrices in §2 and §6.
 | Bulk insert (from in-memory entities) | `references/Bulk-Insert.md` |
 | Bulk update (from in-memory entities) | `references/Bulk-Update.md` |
 | Bulk insert-or-update (upsert) | `references/Bulk-Insert-or-Update.md` |
-| Entity inheritance: table-per-hierarchy (TPH) entities (base and derived types, discriminator) in bulk insert/update/upsert and temp tables | `references/Entity-Inheritance.md` (overview), `references/Bulk-Insert.md` (rules), `references/Bulk-Update.md`, `references/Bulk-Insert-or-Update.md`, `references/Temp-Tables.md` |
+| Entity inheritance: table-per-hierarchy (TPH) entities (base and derived types, discriminator) in bulk insert/update/upsert and temp tables (since 10.6.0 and 11.0.0) | `references/Entity-Inheritance.md` (overview), `references/Bulk-Insert.md` (rules), `references/Bulk-Update.md`, `references/Bulk-Insert-or-Update.md`, `references/Temp-Tables.md` |
 | Bulk **insert from a query** | `references/Bulk-Insert-from-Query.md` |
 | Bulk **update from a query** | `references/Bulk-Update-from-Query.md` |
 | Temp tables | `references/Temp-Tables.md` |
@@ -146,6 +165,7 @@ Provider availability for each feature is in the matrices in §2 and §6.
 | Aggregate functions (GROUP BY: `bit_or`/`bit_and`/`bit_xor`) | `references/Aggregate-Functions.md` |
 | Table hints (`NOLOCK`, …) | `references/Table-Hints.md` |
 | Nested (virtual) transactions | `references/Nested-Transactions.md` |
+| DbContext lifetime, change tracking, detached (disconnected) entities | `references/DbContext-Lifetime-and-Change-Tracking.md` |
 | Truncate table | `references/Truncate-Table.md` |
 | Per-tenant / cross-database queries | `references/Multi-Tenant-Databases.md` |
 | Change default schema at runtime | `references/Runtime-Schema.md` |
@@ -170,14 +190,24 @@ Source of the rows?
     └─ Update .................... dbSet.BulkUpdateAsync(sourceQuery, …)    → references/Bulk-Update-from-Query.md
 ```
 
-- **A list with base and derived entities** (TPH inheritance, e.g. `List<Shape>`
-  with `Circle` and `Rectangle`): use the same in-memory methods with one call for
-  the whole list. The discriminator is written from the model and never updated;
-  select members of derived types through a cast (`s => ((Circle)s).Radius`).
+- **A list with base and derived entities** (since 10.6.0 and 11.0.0; TPH
+  inheritance, e.g. `List<Shape>` with `Circle` and `Rectangle`): use the same
+  in-memory methods with one call for the whole list. The discriminator is
+  written from the model and never updated; select members of derived types
+  through a cast (`s => ((Circle)s).Radius`).
   TPT and TPC are not supported → references/Entity-Inheritance.md
 - **Bulk from data** (`SqlBulkCopy` / COPY / batched INSERT; MySQL: multi-row
   INSERT or `MySqlBulkCopy`) is the fastest way to push a large in-memory
   collection into the database.
+- **Detached entities:** the bulk operations never add or attach the entities and
+  never change their state. Detached entities, for example entities that are mapped
+  from DTOs, need no `Attach`. The exception is the owner of an owned type in a
+  separate table (shadow key), which must be tracked
+  → references/DbContext-Lifetime-and-Change-Tracking.md
+- **Upsert versus update plus insert:** on SQL Server the upsert is one `MERGE`.
+  A bulk update and a following bulk insert are two operations: they need a caller
+  transaction to be atomic, and the insert does not skip existing keys
+  → references/Bulk-Insert-or-Update.md
 - **Bulk from query** keeps everything server-side
   (`INSERT … SELECT …` / `UPDATE … FROM …`) — use it when the source rows come
   from the database itself; no data travels to the app and back. Since 10.6.0 the
@@ -193,20 +223,22 @@ Source of the rows?
 ### Passing a list into a query (e.g. `WHERE Id IN (…)`)
 
 ```
-How big is the list / how often does the query run?
-├─ Small, ad-hoc ............... EF Core's native  .Where(e => ids.Contains(e.Id))
-├─ Large or reused, want an
-│  indexable, join-able set .... Collection Parameters  → references/Collection-Parameters.md
+What does the query need from the list?
+├─ A list of primitive values
+│  in one query ................ EF Core's native  .Where(e => ids.Contains(e.Id))
+├─ A join against a list, or
+│  objects with several columns;
+│  no index needed ............. Collection Parameters  → references/Collection-Parameters.md
 │                                (ctx.CreateScalarCollectionParameter<T>() /
 │                                 CreateComplexCollectionParameter<T>())
-└─ Need a real (multi-column,
-   indexed, primary-keyed) set
-   to JOIN against repeatedly ... Temp Tables  → references/Temp-Tables.md
+└─ A primary key or index, or
+   the set in several queries .. Temp Tables  → references/Temp-Tables.md
 ```
 
 - **Collection parameters** ("temp tables light") need **no `CREATE TABLE`** and
   no disposal — they serialize the list into a single query parameter that the
-  database unfolds into a rowset. Best for read-side `JOIN` / `IN` against a list.
+  database unfolds into a rowset. Best for read-side `JOIN` / `IN` against a list
+  (not a table-valued parameter; no user-defined table type).
 - **Temp tables** are heavier (DDL + bulk insert + cleanup via
   `await using`) but give you a real, indexable, multi-column table you can join,
   update, and reuse across multiple queries in the same context.
@@ -229,9 +261,10 @@ transaction implicitly, so `TruncateTableAsync<T>()` throws inside a transaction
 | Pitfall | Symptom | Fix |
 |---------|---------|-----|
 | Feature not enabled in options | `InvalidOperationException` / method missing at runtime | Add the matching `Add…Support()` in `UseXxx(...)` (§2) |
+| `AddRowNumberSupport()` after the update to version 11 | CS1061, the method does not exist | Call `AddWindowFunctionsSupport()` (→ references/Window-Functions.md) |
 | Temp-table / collection entity not registered | `ArgumentException: The provided type T is not known…`, or column names wrong | Call `modelBuilder.ConfigureTempTableEntity<T>()` / `ConfigureTempTable<…>()` in `OnModelCreating` (→ references/Temp-Tables.md) |
 | Querying a temp table after it's disposed | `Invalid object name '#…'` | Keep the `await using` scope open while you query `.Query` |
-| Using a feature on the wrong provider | Compile error or `NotSupportedException` | Check the Provider column in §3 and the per-feature reference |
+| Using a feature on the wrong provider | Compile error or `NotSupportedException` | Check the provider matrices in §2 and §6 and the per-feature reference |
 | Expecting `BulkInsertAsync(query, …)` to take a `List<T>` | Wrong overload / compile error | `DbContext.BulkInsertAsync(collection)` vs `DbSet.BulkInsertAsync(IQueryable source, map)` are different APIs (§4) |
 | Forgetting `using Thinktecture;` | Extension methods not found | Add the single `using Thinktecture;` |
 | Window function used directly in `Where` | EF cannot translate / client evaluation | Project the window result, call `.AsSubQuery()`, then `Where` on it (→ references/Window-Functions.md) |
@@ -248,6 +281,13 @@ transaction implicitly, so `TruncateTableAsync<T>()` throws inside a transaction
 | TPH root type that is not mapped to a table | `InvalidOperationException` ("… is not mapped to a table.") | Map the hierarchy to a table (→ references/Entity-Inheritance.md, references/Bulk-Insert.md) |
 | Replaced `IEntityDataReaderFactory` that implements only the overload without `IEntityType`, used for a TPH entity type | `NotSupportedException` ("… must implement the overload 'Create<T>(DbContext, IEntityType, …)' …") | Implement the overload with `IEntityType` (→ references/Entity-Inheritance.md, references/Bulk-Insert.md) |
 | SQL Server upsert of an entity type without a discriminator, with `PropertiesToInsert` set and a custom `IEntityPropertiesProvider` as `PropertiesToUpdate` whose update column is in neither temp table list (`GetPropertiesForTempTable`) | `SqlException` "Invalid column name" from the `MERGE`; TPH entity types are not affected | Return every update column also in the temp table and insert lists (→ references/Bulk-Insert-or-Update.md) |
+| SQL Server upsert of an entity with an identity key and the default column lists | `SqlException` "Cannot insert explicit value for identity column in table '…' when IDENTITY_INSERT is set to OFF." | Set `PropertiesToInsert` without the identity column (→ references/Bulk-Insert-or-Update.md) |
+| Duplicate keys in the input of a SQL Server bulk update/upsert | `SqlException` 8672 from the `MERGE` when two entities match the same row (the row keeps its values); 2627 when two new entities have the same primary key (no row is inserted) | Deduplicate the input before the call (→ references/Bulk-Insert-or-Update.md) |
+| `TempTableOptions.SqlBulkCopyOptions` without `KeepIdentity` in a SQL Server bulk update/upsert of an entity whose key is an identity column (for example an `int` key by convention, or `UseIdentityColumn()`) | Other rows or no rows are updated, without an error | Keep `SqlBulkCopyOptions.KeepIdentity` (→ references/Bulk-Update.md) |
+| Reading generated ids from the entities after a bulk insert or upsert | The ids keep their old value; the operations return only a row count | Query the rows again by another key, or generate the keys on the client (for example `Guid`) |
+| Separately mapped owned type with a shadow key (the default mapping) and a detached owner in a bulk insert | When several owned navigations use the CLR type of the owned type: `InvalidOperationException` ("The entity type '…' uses a shared type and the supplied entity is currently not being tracked. …") | Track the owner in every case: `ctx.Add` the owner before the call; afterwards `ChangeTracker.Clear()` or dispose the context, because the owner stays `Added` (→ references/DbContext-Lifetime-and-Change-Tracking.md) |
+| Tracked copies of rows that a bulk operation changed | Stale values; a later `SaveChanges` writes the modified properties of the tracked copy over the bulk change, or "another instance with the same key value is already being tracked" on attach | `AsNoTracking()` for the read, or `ChangeTracker.Clear()` after the bulk write (→ references/DbContext-Lifetime-and-Change-Tracking.md) |
+| Values of a nullable shadow property that were not set through `ctx.Entry(entity)` of the `DbContext` that runs the operation | NULL is written without an error | Set the values with `ctx.Entry(entity).Property(name).CurrentValue` before the call |
 | Overriding the table with `TableName`/`Schema` or a `ForRootEntity*` factory when owned types are mapped to separate tables | `InvalidOperationException` ("override the table of the root entity only"); the obsolete `TableName`/`Schema` also raise CS0618 | Set `TableNameProvider` instead (`IBulkOperationTableNameProvider.Create(t => ...)` or an own implementation); it is called for the root entity type and for every separately mapped owned type (→ references/Bulk-Insert.md) |
 | Replacing the obsolete `TableName = "X"` by `ForRootEntity("X")` | The schema of the EF Core model is dropped and the operation writes to the database default schema | `ForRootEntityWithDefaultSchema("X")` keeps the model schema; `ForRootEntityWithDefaultName(schema)` replaces `Schema` alone; `ForRootEntity(name, schema)` replaces both; for a temp table entity use `ForRootEntity(name, schema)`, because `ForRootEntityWithDefaultSchema` throws there (→ references/Bulk-Insert.md) |
 | Query-based `Set`/`Map` target selector through a member that is not a complex property (e.g. a navigation) | `NotSupportedException` ("The member '…' is not a complex property of '…'") | Select a property of the entity or a member through `ComplexProperty` members only (→ references/Bulk-Update-from-Query.md, references/Bulk-Insert-from-Query.md) |
@@ -303,5 +343,5 @@ footnote for details.
 
 ² MySQL has no schemas; see footnote ⁴ in §2.
 
-For version-accurate documentation snippets you can also use the **Context7
+For current documentation snippets you can also use the **Context7
 MCP** server with library id `/pawelgerr/thinktecture.entityframeworkcore`.

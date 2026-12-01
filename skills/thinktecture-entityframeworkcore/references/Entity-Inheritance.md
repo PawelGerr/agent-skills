@@ -5,6 +5,8 @@ with the mapping **table-per-hierarchy (TPH)**: the base type and all derived
 types are stored in one table, and a **discriminator** column stores the type of
 each row. One call writes a collection that is typed as the base type and contains
 instances of the base type and of its derived types. TPT and TPC are not supported.
+The support for TPH exists since version 10.6.0 (EF Core 10) and 11.0.0
+(EF Core 11).
 
 **Enable:** `AddBulkOperationSupport()` in `UseSqlServer/UseNpgsql/UseMySql/UseSqlite`.
 **Namespace:** `using Thinktecture;`
@@ -119,7 +121,8 @@ await ctx.BulkInsertIntoTempTableAsync(shapes, emptyTempTable);
   update and upsert write the inlined owned types; temp tables do not support owned
   types. An owned type declared on a derived type throws `NotSupportedException`
   before the first statement on all providers.
-- A shadow property other than the discriminator still needs an attached entity.
+- A shadow property other than the discriminator is read through `ctx.Entry(entity)`
+  (`DbContext-Lifetime-and-Change-Tracking.md`).
 - A TPH root type that is not mapped to a table throws `InvalidOperationException`
   ("… is not mapped to a table.").
 - A replaced `IEntityDataReaderFactory` must implement the overload with

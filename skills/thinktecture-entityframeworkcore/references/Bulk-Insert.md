@@ -121,8 +121,9 @@ await ctx.BulkInsertAsync(products, new SqlServerBulkInsertOptions
 ```
 
 `ForRootEntity` redirects the **root** table only and throws when the operation reaches
-an owned type mapped to a separate table. On SQL Server, PostgreSQL and SQLite, rows of
-the root table may already be written at that point. MySQL resolves and validates all
+an owned type mapped to a separate table. On SQL Server and PostgreSQL, rows of the root
+table may already be written at that point. SQLite rolls these rows back when the
+operation runs in its own transaction. MySQL resolves and validates all
 tables before the first write, so it writes no row. For owned types in separate tables, use `IBulkOperationTableNameProvider.Create`
 or implement `IBulkOperationTableNameProvider`. The provider is called for the root entity
 type and for every separately mapped owned entity type (nested included).
@@ -174,6 +175,11 @@ await ctx.BulkInsertAsync(shapes, s => new { s.Id, s.Name, ((Circle)s).Radius,
 - `Freeze = true` (PostgreSQL) is only safe for tables created/truncated in the
   same transaction — it bypasses MVCC visibility.
 - Owned entities are inserted too and counted in the returned row count.
+- **SQL Server identity column:** with the default `SqlBulkCopyOptions.Default`, SQL
+  Server generates the value of an identity column and ignores the value of the
+  entity; `SqlBulkCopyOptions.KeepIdentity` writes the value of the entity. The bulk
+  operations return the number of rows and do not set generated values on the
+  entities.
 - Complex types (`ComplexProperty`, class or struct, nested allowed), also
   nullable (optional) ones, are written like `SaveChanges`: a `null` value writes
   NULL into every member column, and the discriminator column of
@@ -200,10 +206,12 @@ await ctx.BulkInsertAsync(shapes, s => new { s.Id, s.Name, ((Circle)s).Radius,
   and both by `ForRootEntity("X", "s")`; `ForRootEntity("X")` drops the model schema.
   `TableName` alone on a temp table entity uses `entityType.GetSchema()`, but
   `ForRootEntityWithDefaultSchema` throws for it; use `ForRootEntity(tableName, schema)` there.
-  On SQL Server and PostgreSQL no transaction is added by the library. SQLite starts a
-  transaction for performance when none is active, but do not rely on it for atomicity.
-  Atomicity is the responsibility of the caller's transaction. MySQL starts its own
-  transaction when the caller has none, see below.
+- **Transactions:** On SQL Server and PostgreSQL no transaction is added by the library;
+  there, atomicity is the responsibility of the caller's transaction. SQLite runs the
+  whole operation, including the owned tables, in its own transaction when the
+  `DbContext` has no current transaction, and an error rolls this transaction back;
+  inside a transaction of the caller, the written rows stay until the caller rolls back.
+  MySQL starts its own transaction when the caller has none, see below.
 - **MySQL multi-row INSERT:** rows per statement = `max(1, MaxParametersPerStatement / columns)`.
   The statement of a full batch is prepared once and executed for every full batch.
   MySqlConnector keeps a prepared statement on the connection until the connection is
@@ -288,6 +296,7 @@ await ctx.BulkInsertAsync(shapes, s => new { s.Id, s.Name, ((Circle)s).Radius,
     `Create<T>(DbContext, IEntityType, IEnumerable<T>, IReadOnlyList<PropertyWithNavigations>, bool)`;
     otherwise a TPH entity type throws `NotSupportedException`. Other entity types work
     with the overload without `IEntityType` alone.
-  - Shadow properties other than the discriminator still need an attached entity.
+  - A shadow property other than the discriminator is read through `ctx.Entry(entity)`
+    (`DbContext-Lifetime-and-Change-Tracking.md`).
   - Only TPH is supported. TPT and TPC have no special handling and no check; they are
     handled like entity types without inheritance.

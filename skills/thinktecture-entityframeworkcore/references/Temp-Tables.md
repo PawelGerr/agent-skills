@@ -251,4 +251,5 @@ List<Shape> loaded = await tempTable.Query.ToListAsync(); // a Circle and a Rect
   connection. Owned types of the base types of `T` count as owned types of `T`, so
   they throw "Temp tables don't support owned entities."; an owned type on a derived
   type throws `NotSupportedException` as well. A shadow property other than the
-  discriminator still needs an attached entity. Only TPH is supported.
+  discriminator is read through `ctx.Entry(entity)`
+  (`DbContext-Lifetime-and-Change-Tracking.md`). Only TPH is supported.

@@ -4,6 +4,7 @@ Turn an in-memory collection into an `IQueryable<T>` that the database unfolds
 into a rowset — pass a `List<Guid>`, `int[]`, or a list of small objects into a
 query and `JOIN` / `Contains` against it. The collection is serialized to **one
 JSON parameter**; there is **no `CREATE TABLE`, no bulk insert, and no disposal**.
+No table-valued parameters (TVP) and no user-defined table type.
 
 > **vs Temp Tables** — Temp tables give you a real, indexable, multi-column,
 > primary-keyed table (DDL + bulk insert + `await using` cleanup). Collection
@@ -12,11 +13,13 @@ JSON parameter**; there is **no `CREATE TABLE`, no bulk insert, and no disposal*
 > **Temp Tables** (`Temp-Tables.md`) when you need indexes, a PK, or to reuse a
 > set across many queries.
 >
-> **vs EF Core's native `.Where(e => ids.Contains(e.Id))`** — native `Contains`
-> inlines each value as its own SQL parameter, so large lists blow up the query
-> plan cache and can hit parameter limits. A collection parameter is a *single*
-> parameter regardless of list size, giving stable plans for large or reused
-> lists.
+> **vs EF Core's native `.Where(e => ids.Contains(e.Id))`**: the native
+> translation depends on the provider, on the EF Core version and on
+> `UseParameterizedCollectionMode`. SQL Server sends one JSON parameter
+> (`OPENJSON`) with EF Core 8 and 9, and one parameter per value by default with
+> EF Core 10 and newer. PostgreSQL sends one array parameter (`= ANY`). A
+> collection parameter is one JSON parameter in every EF Core version, supports
+> objects with several columns, and gives an `IQueryable<T>` for joins.
 
 **SQL Server, PostgreSQL and MySQL only.** SQLite is **not** supported — SQLite
 consumers should use **Temp Tables** (`Temp-Tables.md`) instead. SQL Server requires

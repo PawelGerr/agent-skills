@@ -48,7 +48,8 @@ SqlServerTableHint.Spatial_Window_Max_Cells(int value);// SPATIAL_WINDOW_MAX_CEL
 
 > `SqlServerTableHintLimited` is a **separate** type used by bulk operations
 > (`KeepIdentity`, `IgnoreTriggers`, …) — it is *not* accepted by
-> `WithTableHints`.
+> `WithTableHints`. `MergeTableHints` of the bulk update and upsert options contains
+> `HoldLock` by default; do not add it again.
 
 ## Examples
 

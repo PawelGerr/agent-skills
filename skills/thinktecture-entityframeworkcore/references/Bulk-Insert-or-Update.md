@@ -1,11 +1,12 @@
 # Bulk Insert-or-Update / Upsert (from in-memory entities)
 
 Insert rows that don't exist yet and update the ones that do, in one operation.
-The in-memory collection is pushed into a temp table and merged into the target:
-**SQL Server** uses a `MERGE`, **PostgreSQL** uses `INSERT … ON CONFLICT … DO
-UPDATE`, **MySQL** uses `UPDATE … JOIN`, `DELETE` and `INSERT … SELECT` over a
-staging temp table, **SQLite** uses batched `INSERT`/`UPDATE` statements. Returns
-the number of affected rows (inserted + updated). (Owned entity types: only inlined
+SQL Server, PostgreSQL and MySQL stage the collection in a temp table; SQLite writes
+the target directly. **SQL Server** uses a `MERGE`, **PostgreSQL** uses
+`INSERT … ON CONFLICT … DO UPDATE`, **MySQL** uses `UPDATE … JOIN`, `DELETE` and
+`INSERT … SELECT` over a staging temp table, **SQLite** uses `INSERT … ON CONFLICT(<keys>) DO UPDATE`
+statements (`DO NOTHING` when no column is left to update). Returns the number of
+affected rows (inserted + updated). (Owned entity types: only inlined
 ones, and only on SQLite — see the notes below.)
 
 > This page is for upserting a collection you already hold in memory
@@ -89,7 +90,7 @@ await ctx.BulkInsertOrUpdateAsync(products, new SqlServerBulkInsertOrUpdateOptio
    PropertiesToInsert = IEntityPropertiesProvider.Include<Product>(p => new { p.Id, p.Name, p.Price }),
    PropertiesToUpdate = IEntityPropertiesProvider.Include<Product>(p => p.Price),
    KeyProperties      = IEntityPropertiesProvider.Include<Product>(p => p.Id),
-   MergeTableHints    = { SqlServerTableHintLimited.HoldLock },
+   MergeTableHints    = { SqlServerTableHintLimited.RowLock }, // HoldLock is in the list by default
    TempTableOptions   = { BatchSize = 5_000, EnableStreaming = true },
 });
 
@@ -186,7 +187,8 @@ await ctx.BulkInsertOrUpdateAsync(shapes,
   (all providers) or `ConflictDoNothing = true` (PostgreSQL only).
 - The mechanism differs by provider: SQL Server `MERGE` (entities staged in a temp
   table), PostgreSQL `INSERT … ON CONFLICT … DO UPDATE`, MySQL three statements
-  over a staging temp table, SQLite batched `INSERT`/`UPDATE`. The return value is
+  over a staging temp table, SQLite `INSERT … ON CONFLICT(<keys>) DO UPDATE`
+  statements (`DO NOTHING` when no column is left to update). The return value is
   the total affected rows (inserted + updated).
 - **MySQL statements:** the staging table is built like in `Bulk-Update.md`. Then
   (1) `UPDATE target AS d INNER JOIN staging AS s ON <keys> SET …` (skipped when no
@@ -236,10 +238,12 @@ await ctx.BulkInsertOrUpdateAsync(shapes,
   and both by `ForRootEntity("X", "s")`; `ForRootEntity("X")` drops the model schema.
   `TableName` alone on a temp table entity uses `entityType.GetSchema()`, but
   `ForRootEntityWithDefaultSchema` throws for it; use `ForRootEntity(tableName, schema)` there.
-  On SQL Server and PostgreSQL no transaction is added by the library. SQLite starts a
-  transaction for performance when none is active, but do not rely on it for atomicity.
-  Atomicity is the responsibility of the caller's transaction. MySQL starts its own
-  transaction when the caller has none.
+- **Transactions:** On SQL Server and PostgreSQL no transaction is added by the library;
+  the target table is changed by one statement (see the `MERGE` bullet for SQL Server).
+  SQLite runs the whole operation in its own transaction when the `DbContext` has no
+  current transaction, and an error rolls this transaction back; inside a transaction
+  of the caller, the written rows stay until the caller rolls back. MySQL starts its
+  own transaction when the caller has none.
 - Complex types (`ComplexProperty`, class or struct, nested allowed), also
   nullable (optional) ones, are written like `SaveChanges`: a `null` value writes
   NULL into every member column, and the discriminator column of
@@ -257,8 +261,9 @@ await ctx.BulkInsertOrUpdateAsync(shapes,
     `NotSupportedException` ("The owned type property '…' is selected for bulk-insert-or-update but
     there are no properties for performing the update.") before the target table is
     written.
-  Entities with shadow properties must be attached to the `DbContext` so the values
-  can be read.
+  Shadow property values are read through `ctx.Entry(entity)` of the `DbContext` that
+  runs the operation; the entity does not have to be added or attached
+  (`DbContext-Lifetime-and-Change-Tracking.md`).
   **Workaround:** bulk **insert** supports owned types, so for an upsert split the
   work — `BulkInsertAsync` the new rows and update existing rows' owned columns via
   EF Core's native `ExecuteUpdateAsync` — or restructure the owned type into scalar
@@ -281,6 +286,51 @@ await ctx.BulkInsertOrUpdateAsync(shapes,
   Server, PostgreSQL and MySQL fill the staging temp table first, so the target table
   is unchanged; SQLite has already written the earlier rows (its own transaction rolls
   them back, a caller transaction keeps them).
+- **SQL Server `MERGE`:**
+  - The entities are written into a temp table with `SqlBulkCopy`. Then one
+    `MERGE INTO target WITH (HOLDLOCK) AS d USING #temp AS s ON (d.Key = s.Key)
+    WHEN MATCHED THEN UPDATE SET … WHEN NOT MATCHED THEN INSERT (…) VALUES (…);`
+    changes the target. The bulk update runs the same `MERGE` without the insert branch.
+  - The return value is the row count of the `MERGE`: updated rows plus inserted rows.
+    Generated values (for example identity values) are not written back into the
+    entities.
+  - `HOLDLOCK` is the default table hint: `MergeTableHints` already contains it, so add
+    only other hints. `new SqlServerBulkInsertOrUpdateOptions(holdLockDuringMerge: false)`
+    or `MergeTableHints.Remove(SqlServerTableHintLimited.HoldLock)` removes it. Options of
+    another type that are passed to the SQL Server upsert are converted without
+    `HOLDLOCK`. Adding `HoldLock` again emits the hint twice; SQL Server accepts it, but
+    the entry is not needed.
+  - Identity key: with the default column lists the `MERGE` throws `SqlException`
+    "Cannot insert explicit value for identity column in table '…' when IDENTITY_INSERT
+    is set to OFF.". Set `PropertiesToInsert` without the identity column, for example
+    `IEntityPropertiesProvider.Include<Customer>(c => new { c.FirstName, c.LastName })`.
+  - Key comparison: `d.[Key] = s.[Key]`. For a nullable key property the condition also
+    matches two NULL values (`OR d.[Key] IS NULL AND s.[Key] IS NULL`), so an entity
+    with a NULL key updates the rows whose key is NULL. When such a row exists, the
+    entity is not inserted as a new row. The key columns need no unique index in the
+    target table (the rows are matched by a join).
+  - Duplicate keys in the input are not rejected, because the temp table has no primary
+    key by default. Two entities that match the same row: SQL Server error 8672, the row
+    keeps its values. Two new entities with the same primary key: error 2627 at the
+    primary key of the target, no row is inserted. Two new entities with the same value
+    of a non-unique key: both are inserted. One entity that matches several rows through
+    a non-unique key: all matching rows are updated, nothing is inserted. Deduplicate the
+    input by the key before the call.
+  - Transactions: the library starts no transaction on SQL Server. `SqlBulkCopy` and the
+    `MERGE` use the current transaction of the `DbContext`. Without a caller transaction
+    only the single `MERGE` changes the target, and SQL Server executes it as one atomic
+    statement. Bulk insert and upsert take part in an ambient `TransactionScope` created
+    with `TransactionScopeAsyncFlowOption.Enabled`; a scope without `Complete()` rolls
+    them back.
+  - The upsert is one `MERGE`. A bulk update and a following bulk insert are
+    two operations: the caller needs a transaction for atomicity and must split the list,
+    because `BulkInsertAsync` does not skip existing keys.
+- **SQL Server `TempTableOptions.SqlBulkCopyOptions`:** the default is `KeepIdentity`.
+  Keep this flag when you add other flags, for example
+  `SqlBulkCopyOptions.KeepIdentity | SqlBulkCopyOptions.TableLock`. Without it, SQL
+  Server generates new values for a key column that is an identity column (for example
+  an `int` key by convention, or `UseIdentityColumn()`), and the `MERGE` then matches
+  other rows or no rows, without an error.
 - **SQL Server, custom `IEntityPropertiesProvider` as `PropertiesToUpdate`, entity type
   without a discriminator:** the `MERGE` update set comes from its update list
   (`GetPropertiesForUpdate`), the staging temp table from the temp table lists
