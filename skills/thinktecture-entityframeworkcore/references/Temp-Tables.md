@@ -199,6 +199,12 @@ List<Shape> loaded = await tempTable.Query.ToListAsync(); // a Circle and a Rect
   `isKeyless: false` (and configure the key via the optional `buildAction`).
   Whether/when the PK is physically created is further controlled by the
   bulk-insert options' `PrimaryKeyCreation`.
+- **SQL Server identity column:** with the default `SqlBulkCopyOptions.Default`, SQL
+  Server generates the value of an identity column of the temp table (for example an
+  `int` key by convention, or `UseIdentityColumn()`) and ignores the value of the
+  entity. Set `SqlBulkCopyOptions = SqlBulkCopyOptions.KeepIdentity` on
+  `SqlServerTempTableBulkInsertOptions` to write the value of the entity, for example
+  when a query joins the temp table by this column.
 - **MySQL:** `CREATE TEMPORARY TABLE` (per connection), removed with `DROP TEMPORARY
   TABLE IF EXISTS`. The rows are inserted with the insert path of the registration
   (multi-row INSERT or `MySqlBulkCopy`, see `Bulk-Insert.md`).

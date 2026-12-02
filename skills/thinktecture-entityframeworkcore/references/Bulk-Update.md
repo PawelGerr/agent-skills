@@ -210,11 +210,15 @@ await ctx.BulkUpdateAsync(shapes, propertiesToUpdate: s => new { s.Name, ((Circl
   values); one entity that matches several rows through a non-unique key updates all of
   them. Details in `Bulk-Insert-or-Update.md` ("SQL Server `MERGE`").
 - **SQL Server `TempTableOptions.SqlBulkCopyOptions`:** the default is `KeepIdentity`.
-  Keep this flag when you add other flags, for example
-  `SqlBulkCopyOptions.KeepIdentity | SqlBulkCopyOptions.TableLock`. Without it, SQL
-  Server generates new values for a key column that is an identity column (for example
-  an `int` key by convention, or `UseIdentityColumn()`), and the `MERGE` then matches
-  other rows or no rows, without an error.
+  Since 10.6.0 and 11.0.0 the library always adds `KeepIdentity` to the value, so the
+  temp table keeps the key values of the entities, also with other flags (for example
+  `SqlBulkCopyOptions.TableLock`). An older version uses the value as it is. The
+  prerelease versions up to 10.6.0-beta05 and 11.0.0-beta03 use the value as it is as
+  well. With such a version, keep the flag
+  (`SqlBulkCopyOptions.KeepIdentity | SqlBulkCopyOptions.TableLock`), because without
+  it SQL Server generates new values for a key column that is an identity column (for
+  example an `int` key by convention, or `UseIdentityColumn()`), and the `MERGE` then
+  matches other rows or no rows, without an error.
 - **MySQL staging:** ``CREATE TEMPORARY TABLE <table>_<n> (__ord BIGINT NOT NULL
   AUTO_INCREMENT PRIMARY KEY[, UNIQUE (keys)]) SELECT <columns> FROM <target> LIMIT 0``
   copies type, charset, collation and NOT NULL of the target columns; the rows are

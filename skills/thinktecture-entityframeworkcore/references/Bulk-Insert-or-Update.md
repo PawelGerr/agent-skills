@@ -1,13 +1,13 @@
 # Bulk Insert-or-Update / Upsert (from in-memory entities)
 
-Insert rows that don't exist yet and update the ones that do, in one operation.
+Insert rows that do not exist yet and update the rows that exist, in one operation.
 SQL Server, PostgreSQL and MySQL stage the collection in a temp table; SQLite writes
 the target directly. **SQL Server** uses a `MERGE`, **PostgreSQL** uses
 `INSERT … ON CONFLICT … DO UPDATE`, **MySQL** uses `UPDATE … JOIN`, `DELETE` and
-`INSERT … SELECT` over a staging temp table, **SQLite** uses `INSERT … ON CONFLICT(<keys>) DO UPDATE`
-statements (`DO NOTHING` when no column is left to update). Returns the number of
-affected rows (inserted + updated). (Owned entity types: only inlined
-ones, and only on SQLite — see the notes below.)
+`INSERT … SELECT` over a staging temp table, **SQLite** uses
+`INSERT … ON CONFLICT(<keys>) DO UPDATE` statements (`DO NOTHING` when no column is
+left to update). Returns the number of affected rows (inserted + updated). Owned entity
+types: only inlined ones, and only on SQLite (see the notes below).
 
 > This page is for upserting a collection you already hold in memory
 > (`List<T>`, array, …). For a pure insert use `Bulk-Insert.md`; for a pure
@@ -314,8 +314,11 @@ await ctx.BulkInsertOrUpdateAsync(shapes,
     keeps its values. Two new entities with the same primary key: error 2627 at the
     primary key of the target, no row is inserted. Two new entities with the same value
     of a non-unique key: both are inserted. One entity that matches several rows through
-    a non-unique key: all matching rows are updated, nothing is inserted. Deduplicate the
-    input by the key before the call.
+    a non-unique key: all matching rows are updated, nothing is inserted. When
+    `TempTableOptions.PrimaryKeyCreation` creates a primary key on the key columns,
+    duplicate keys in the input fail before the `MERGE` runs: when the temp table is
+    filled or when its primary key is created. This includes several new entities with
+    Id 0 for an identity key. Deduplicate the input by the key before the call.
   - Transactions: the library starts no transaction on SQL Server. `SqlBulkCopy` and the
     `MERGE` use the current transaction of the `DbContext`. Without a caller transaction
     only the single `MERGE` changes the target, and SQL Server executes it as one atomic
@@ -326,11 +329,17 @@ await ctx.BulkInsertOrUpdateAsync(shapes,
     two operations: the caller needs a transaction for atomicity and must split the list,
     because `BulkInsertAsync` does not skip existing keys.
 - **SQL Server `TempTableOptions.SqlBulkCopyOptions`:** the default is `KeepIdentity`.
-  Keep this flag when you add other flags, for example
-  `SqlBulkCopyOptions.KeepIdentity | SqlBulkCopyOptions.TableLock`. Without it, SQL
-  Server generates new values for a key column that is an identity column (for example
-  an `int` key by convention, or `UseIdentityColumn()`), and the `MERGE` then matches
-  other rows or no rows, without an error.
+  Since 10.6.0 and 11.0.0 the library always adds `KeepIdentity` to the value, so the
+  temp table keeps the key values of the entities, also with other flags (for example
+  `SqlBulkCopyOptions.TableLock`). An older version uses the value as it is. The
+  prerelease versions up to 10.6.0-beta05 and 11.0.0-beta03 use the value as it is as
+  well. With such a version, keep the flag
+  (`SqlBulkCopyOptions.KeepIdentity | SqlBulkCopyOptions.TableLock`), because without
+  it SQL Server generates new values for a key column that is an identity column (for
+  example an `int` key by convention, or `UseIdentityColumn()`), and the `MERGE` then
+  matches other rows or no rows, without an error. With `PropertiesToInsert` without the
+  identity column, an entity that matches no row is inserted, and the target table
+  generates its identity value.
 - **SQL Server, custom `IEntityPropertiesProvider` as `PropertiesToUpdate`, entity type
   without a discriminator:** the `MERGE` update set comes from its update list
   (`GetPropertiesForUpdate`), the staging temp table from the temp table lists
