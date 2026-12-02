@@ -1,7 +1,8 @@
 # Analyzer Diagnostics (curated)
 
-The library ships its `TTRESG####` rules across two analyzers
-(`ThinktectureRuntimeExtensionsAnalyzer` for usage, `…InternalUsageAnalyzer` for internal-API misuse).
+The library ships its `TTRESG####` rules across three analyzers
+(`ThinktectureRuntimeExtensionsAnalyzer` for usage, `…RegularUnionCoverageAnalyzer` for TTRESG090,
+`…InternalUsageAnalyzer` for internal-API misuse); some rules come from the source generators.
 **Treat an analyzer error as the authoritative instruction** — many have code fixes. The full,
 authoritative table is `docs/Analyzer-Diagnostics.md` (and the wiki). This file is a curated subset of
 the codes worth knowing **proactively** because they prevent generating non-compiling or silently-wrong
@@ -14,9 +15,9 @@ code; check the full table for anything not here.
 | TTRESG006 | Type must be `partial`. The #1 "nothing generated" cause. The rule covers the attributed type; an enclosing type without `partial` is compiler error CS0260. |
 | TTRESG001 / TTRESG003 | Field must be `readonly` / property must be get-only (and TTRESG034/035 for base-class members, TTRESG042 for `init`). |
 | TTRESG004 | The type must be a `class` or a `struct`. |
-| TTRESG009 | All constructors must be `private`. |
+| TTRESG009 | All constructors must be `private`. Not reported for a closed regular union (C# 15), which allows every constructor accessibility. |
 | TTRESG017 | The key member must not be nullable. |
-| TTRESG043 | Primary constructors are not allowed — use a regular `private` constructor. |
+| TTRESG043 | Primary constructors are not allowed — use a regular `private` constructor. Not reported for a closed regular union (C# 15), e.g. `partial record Shape(string Name)`. |
 | TTRESG046 | `Switch`/`Map` arguments must be **named** (see `references/switch-map.md`). |
 | TTRESG047 | A value-object/enum variable must be created via a factory, not `default`. |
 | TTRESG110 | `IDisallowDefaultValue` has no effect on reference types (default is `null`) — remove it or use a `struct`. Warning. |
@@ -53,10 +54,10 @@ code; check the full table for anything not here.
 
 | Code | Meaning |
 |---|---|
-| TTRESG053 | A derived union type must not be generic. |
-| TTRESG054 | A regular union must be `sealed` or have only private constructors (non-sealed intermediates need a private ctor). |
-| TTRESG055 | A **record**-based union must be `sealed` — records can't nest; use classes for nested hierarchies. |
-| TTRESG056 | A non-abstract derived union must not be less accessible than the base. |
+| TTRESG053 | A derived union type must not be generic (nested cases and outside cases of a closed union; an outside case nested in a generic type counts as generic). |
+| TTRESG054 | A regular union must be `sealed` or have only private constructors (non-sealed intermediates need a private ctor). A closed intermediate (declared `closed`, or with `[RegularUnion]` and generated `closed`, which needs at least one case) is exempt; an attributed derived type without any case is reported. Also checked for outside cases. |
+| TTRESG055 | A **record**-based union must be `sealed` — a record that is not closed can't nest; use classes or closed records (C# 15) for nested hierarchies. A closed intermediate record is exempt; an attributed derived record without any case is reported. Also checked for outside cases. |
+| TTRESG056 | A non-abstract derived union must not be less accessible than the base. For an outside case of a closed union, the effective accessibility counts (containing types of case and union): an `internal` case of a `public` union or a `public` case in an `internal` type is reported. |
 | TTRESG067 | An ad-hoc union must declare at least two member types. |
 | TTRESG071 / TTRESG072 | `TypeParamRef` index out of range / used on a non-generic union. |
 | TTRESG073 | Ad-hoc unions don't support `allows ref struct` type parameters. |
@@ -68,6 +69,10 @@ code; check the full table for anything not here.
 | TTRESG081 / TTRESG082 | `DefaultValueHandling = MapToFirstMember` requires a struct union / a stateless first member (`T1IsStateless = true`). |
 | TTRESG085 | Applies to a **written** `[System.Runtime.CompilerServices.Union]` (C# 15). Never combine it with: a type that is not an ad-hoc union, a non-public `ConstructorAccessModifier`, `ValueMemberName` other than `Value`, a non-public `ValueMemberAccessModifier`, `SingleBackingFieldType`, a duplicated member type, a stateless reference-type member, or `SkipCSharpUnion = true`. Fix the configuration, remove the attribute, or remove `SkipCSharpUnion`. Details: `discriminated-unions.md` ("C# 15 unions"). |
 | TTRESG086 | Error from the **source generator**, not configurable, at the type identifier: in a C# 15 project with `UnionAttribute`, an ad-hoc union without a written attribute does not fit a C# union, so the generator adds no attribute. One diagnostic lists all obstacles: non-public `ConstructorAccessModifier`, `ValueMemberName` other than `Value`, non-public `ValueMemberAccessModifier`, `SingleBackingFieldType`, duplicated member type, `ConversionFromValue = None`/`Explicit`, own public constructor with one parameter (by value, `in` or `params`; `ref`/`out` is no obstacle), own public `bool HasValue` / `bool TryGetValue(out T)`, nested `IUnionMembers`, stateless reference-type / `Nullable<T>` / type-parameter member without a `struct` or `class` constraint. Fix: change the configuration or set `SkipCSharpUnion = true` (code fix "Set 'SkipCSharpUnion = true'" with fix-all; the light bulb on the attribute offers the same action); for the obstacles that only TTRESG086 knows, a written attribute also works (then warning TTRESG112, suppressed on purpose). `NoWarn`, `.editorconfig`, `#pragma` have no effect. In `dotnet build` it hides the analyzer diagnostics of the same build. Never suppress TTRESG086 with `[SuppressMessage]`: the compiler then writes no new assembly. Details: `discriminated-unions.md` ("C# 15 unions"). |
+| TTRESG087 | A closed **generic** regular union can have nested cases only; a class outside the union type that derives from it is an error. Nest the class. |
+| TTRESG088 | A case of a closed regular union must not be `file`-local or nested in a `file`-local type (the generated code cannot name it); the union gets no generated code. Remove `file`. |
+| TTRESG089 | Error from the **source generator** at the union name: two cases get the same parameter name in one generated `Switch`/`Map` (both naming modes; the message names both cases). The union gets no generated code. Rename a case or change `NestedUnionParameterNames`. Names that never meet in one signature do not count. |
+| TTRESG090 | Error from the separate `ThinktectureRuntimeExtensionsRegularUnionCoverageAnalyzer` (safety net) for a class that is neither abstract nor closed and derives from a regular union of the same project: (1) the union has generated code whose case list lacks the class (e.g. the class is emitted by another source generator, which this generator cannot see), or (2) the union is not closed, has no generated code, and the class is not nested in it. Reported at the class, or at the union when the class exists only in generated code. Nest the class, use a closed union for an outside case, or declare the class in user code. |
 | TTRESG106 / TTRESG107 | Inner type should derive from the union / generic ad-hoc union references no type parameter via `TypeParamRef`. |
 | TTRESG111 | Warning: the modifier `abstract` prevents a closed regular union. With C# 15 and `IsClosedTypeAttribute` the generator declares a regular union `closed`, but not when the user wrote `abstract`. Code fix "Replace 'abstract' with 'closed'" (fix every partial declaration; fix-all does it in one step). To keep the version 10 form, keep `abstract` and suppress the warning. Do not apply the fix in a multi-target project with a target that cannot compile `closed`. Details: `discriminated-unions.md` ("Regular unions"). |
 | TTRESG112 | Warning from the **source generator** at the type identifier, for a **written** `[System.Runtime.CompilerServices.Union]` on an ad-hoc union whose configuration compiles, but that the C# compiler treats differently from the generated members: `ConversionFromValue = None`/`Explicit`, own public constructor with one parameter (by value, `in` or `params`), own or inherited public `bool HasValue` / `bool TryGetValue(out T)`, nested `IUnionMembers`, stateless `Nullable<T>` member, stateless type-parameter member without a `struct` or `class` constraint. One diagnostic lists all differences; with `IUnionMembers` it lists only the provider and the stateless members. Configurable (`#pragma`, `NoWarn`, `.editorconfig`). Fix: change the configuration or replace the attribute with `SkipCSharpUnion = true`; when the user wants the behavior of the C# union, suppress TTRESG112 on purpose. Details: `discriminated-unions.md` ("C# 15 unions"). |

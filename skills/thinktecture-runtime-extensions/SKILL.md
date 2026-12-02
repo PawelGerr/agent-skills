@@ -159,8 +159,11 @@ span-based JSON deserialization need `net9.0` or later, the package `*.EntityFra
 
 Version rule for regular unions: since 11.0.0 the generator declares a regular union type `closed`
 (C# 15 with `IsClosedTypeAttribute`), TTRESG111 exists, and `Switch`/`Map` have no parameter for a
-nested union. In 10.x the generator always declares `abstract`; write `closed` yourself for a closed
-union, and pass the argument of a nested union that has no modifier.
+nested union. A closed union then also allows constructors with any accessibility, a primary
+constructor, and cases outside the union type in the same assembly. In 10.x the generator always
+declares `abstract`; write `closed` yourself for a closed union, pass the argument of a nested union
+that has no modifier, nest every case in the union type, and give the union type private
+constructors only.
 
 Version rule for the C# 15 union attribute: since 11.0.0 the generator adds
 `[System.Runtime.CompilerServices.Union]` to every ad-hoc union in a project that compiles as C# 15

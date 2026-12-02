@@ -10,7 +10,7 @@ Two flavors — choose first:
   types (`string`, `int`, `List<ValidationError>`) into one "one of" type. Up to 5 members. Quick;
   no shared base.
 - **Regular** `[RegularUnion]` — a *closed inheritance hierarchy* you own: a base that the generator
-  declares `closed` (C# 15) or `abstract`, with nested sealed cases, each carrying its own data/behavior. Use when the cases are conceptually related.
+  declares `closed` (C# 15) or `abstract`, with sealed cases, each carrying its own data/behavior. The cases are nested in the base; a closed union also accepts cases anywhere in the same assembly. Use when the cases are conceptually related.
 
 ## Ad-hoc unions
 
@@ -191,14 +191,22 @@ public partial record OrderState     // base is partial; write no modifier, the 
 }
 ```
 
-- Derived cases must be **nested** in the base. The nesting rules differ by kind:
-  - **Records**: every derived record must be `sealed` (TTRESG055), so records **cannot nest** deeper
-    than one level. Use classes if you need a multi-level hierarchy.
-  - **Classes**: a `sealed` leaf needs nothing special; a **non-sealed intermediate** (e.g. `Failure`
-    in `ApiResponse > Failure > NotFound|Unauthorized`) must have **only private constructors**
-    (TTRESG054). Multi-level nesting is then supported. An intermediate without `[RegularUnion]` may
-    be `abstract` or `closed` (C# 15); the rule is the same. An intermediate with `[RegularUnion]` is
-    a nested union and needs no modifier (the generator adds `closed` or `abstract`, as for the root).
+- Derived cases of a union that is **not closed** must be **nested** in the base. A **closed** union
+  (C# 15) also accepts cases outside the base anywhere in the same assembly (see "Cases outside the
+  union type" below). The rules for intermediates differ by kind:
+  - **Records**: every derived record must be `sealed` (TTRESG055), unless it is a closed
+    intermediate. A record that is not closed **cannot nest** deeper than one level. Use classes, or
+    closed records (C# 15), if you need a multi-level hierarchy.
+  - **Classes**: a `sealed` leaf needs nothing special; a **non-sealed intermediate** that is not
+    closed (e.g. an `abstract` `Failure` in `ApiResponse > Failure > NotFound|Unauthorized`) must have
+    **only private constructors** (TTRESG054), so its subtypes must be nested in it. Multi-level
+    nesting is then supported. An intermediate with `[RegularUnion]` is a nested union and needs no
+    modifier (the generator adds `closed` or `abstract`, as for the root).
+  - A **closed intermediate** has neither rule: a derived type declared `closed` (C# 15), or a
+    derived type with `[RegularUnion]` that the generator declares `closed` (only when it has at
+    least one case; with no case it gets no part, is not closed, and keeps TTRESG054/TTRESG055). Its constructors can
+    have any accessibility, it can be a record, and in a closed union its subtypes can also be
+    declared outside of it (the compiler keeps them in the same assembly).
   - Derived types must not be generic (TTRESG053) and must not be *less* accessible than the base
     (TTRESG056).
 - When the base is itself nested in another type, every **enclosing** type must also be `partial` (compiler error CS0260; TTRESG006 covers only the union type itself).
@@ -210,7 +218,22 @@ public partial record OrderState     // base is partial; write no modifier, the 
   Regular unions have **no** `ConstructorAccessModifier` — that is an *ad-hoc-union* setting.
 - For nested unions, `Switch`/`Map` parameter names include the intermediate type names by default
   (`failureNotFound`). `[RegularUnion(NestedUnionParameterNames = NestedUnionParameterNameGeneration.Simple)]`
-  opts into short names that omit the intermediate names (`notFound`) — beware name conflicts.
+  opts into short names that omit the intermediate names (`notFound`). With `Default`, the name is
+  built from the containing types of the case plus its name; for a case nested in the union, the
+  containing types of the union and the union itself are left out. The namespace is never part of
+  the name:
+
+  | Case | `Default` | `Simple` |
+  |---|---|---|
+  | `Result.Failure.NotFound`, nested in the union | `failureNotFound` | `notFound` |
+  | `Errors.NotFound`, nested in an unrelated type | `errorsNotFound` | `notFound` |
+  | `NotFound`, not nested in any type | `notFound` | `notFound` |
+  | `B.NotFound` for the union `A.Result` | `bNotFound` | `notFound` |
+
+  Two cases with the same name in one generated `Switch`/`Map` are error TTRESG089 of the source
+  generator (both modes; e.g. an outside `FailureNotFound` and a nested `Failure.NotFound` in
+  `Default`), and the union then gets no generated code. Names that never meet in one signature do
+  not count.
   A nested union (intermediate with `[RegularUnion]`) has **no parameter of its own** in the outer
   `Switch`/`Map` (its handler could never run; only its cases get parameters). When the nested union
   has no modifier, `SwitchPartially`/`MapPartially` keep an optional parameter for it (`failure`) as
@@ -258,8 +281,47 @@ public partial record OrderState     // base is partial; write no modifier, the 
     a public union of a library whose C# 15 consumers must not change; a union type with a
     `[JsonConverter]` used with `InferClosedTypePolymorphism`; a multi-target project in which one
     target cannot compile `closed` and the type needs a written modifier.
-  - All other rules for regular unions apply. TTRESG054 and TTRESG055 treat a `closed` intermediate
-    like an `abstract` one, so a record cannot be an intermediate.
+  - A closed union may have constructors with any accessibility and a primary constructor (no
+    TTRESG009 / TTRESG043), e.g. a positional record union `partial record Shape(string Name)`.
+    A closed intermediate is exempt from TTRESG054 and TTRESG055 (see the nesting rules above). A
+    case must not be generic (TTRESG053), and a non-abstract case must not be less accessible than the union (TTRESG056).
+  - **Cases outside the union type** (closed union only): a case can be declared in another file, in
+    another namespace, or nested in an unrelated type; a union can also have outside cases only. The
+    generator finds them and includes them in `Switch`/`Map`, the conversion operators and the
+    metadata.
+    ```csharp
+    [RegularUnion]
+    public partial record Shape(string Name);
+    public sealed record Circle(string Name, double Radius) : Shape(Name);
+    public sealed record Rectangle(string Name, double Width, double Height) : Shape(Name);
+
+    [RegularUnion]
+    public partial class Result
+    {
+        public sealed class Success : Result;
+        public closed class Failure : Result { public sealed class Timeout : Failure; }
+    }
+    public sealed class NotFound : Result.Failure;                     // another file
+    public static class Errors { public sealed class Unauthorized : Result; }
+    // Generated: Switch(notFound, failureTimeout, success, errorsUnauthorized)
+    ```
+    Case order: nested cases first, then outside cases sorted ordinally by fully qualified name
+    (independent of file order). The `Switch`/`Map` parameters follow from this list; a case on a
+    deeper level comes before the direct cases. Arguments are named anyway (TTRESG046).
+    Without a user-declared constructor, the generator emits a `private protected` parameterless
+    constructor when the union has an outside case (`private` when all cases are nested).
+    Limits: no generic outside case (TTRESG053; a class nested in a generic type counts); no outside
+    case of a generic union (TTRESG087); no `file`-local case or case in a `file`-local type
+    (TTRESG088); TTRESG056 uses the effective accessibility incl. the containing types of case and
+    union (`internal` case of a `public` union, `public` case in an `internal` type); an outside
+    class that is neither sealed nor closed needs private constructors only (TTRESG054), an outside
+    record must be sealed or closed (TTRESG055). A generic or file-local case and TTRESG089 leave
+    the union without generated code. A class that another source generator emits is not seen by
+    the generator: error TTRESG090 when the union has generated code (declare it in user code).
+    Multi-target projects: use outside
+    cases, non-private constructors and primary constructors only when every target compiles
+    `closed`; otherwise the union is not closed there, and that target fails with CS0122 (generated private constructor), TTRESG009,
+    TTRESG043 or TTRESG090.
   - The compiler checks a `switch` **expression** over a closed union without a `_` arm: a missing
     case is warning CS8509. A `switch` **statement** is not checked. After all cases, a catch-all by
     type is an error: `AnimalRecord other =>`, `{ } other =>`, `not null =>` give CS8510, and

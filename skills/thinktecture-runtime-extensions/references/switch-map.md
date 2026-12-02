@@ -56,6 +56,16 @@ A nested regular union (intermediate with `[RegularUnion]`) has no parameter in 
 `SwitchPartially`/`MapPartially` keep its parameter as the
 fallback for its cases (details in `references/discriminated-unions.md`, "Regular unions").
 
+A closed regular union (C# 15) can have cases outside the union type. They get parameters like
+nested cases. Parameter name (`Default`): containing types of the case plus its name, without the
+containing types of the union and the union itself for a nested case, never the namespace
+(`Errors.NotFound` outside the union gives `errorsNotFound`, a top-level `NotFound` gives
+`notFound`; `Simple` gives `notFound` for both). Order: nested cases first, then outside cases by
+fully qualified name; a case on a deeper level comes before the direct cases, e.g.
+`Switch(notFound, failureTimeout, success, errorsUnauthorized)` for `NotFound : Result.Failure`
+(outside), `Result.Failure.Timeout`, `Result.Success`, `Errors.Unauthorized`. Arguments are named
+anyway (TTRESG046). Two cases with the same name in one signature are error TTRESG089.
+
 Second exception: every ad-hoc union in a C# 15 project with `UnionAttribute` (.NET 11) is a C#
 union (since 11.0.0 the generator adds `[System.Runtime.CompilerServices.Union]`, unless
 `SkipCSharpUnion = true`), so the compiler checks a `switch` **expression** over its member types.
