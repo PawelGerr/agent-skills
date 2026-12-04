@@ -52,7 +52,7 @@ Only the **options type** differs per provider (all implement
 |----------|--------------|--------------------------|
 | SQL Server | `SqlServerBulkInsertOrUpdateOptions` | `MergeTableHints`, `TempTableOptions` (`BatchSize`, `EnableStreaming`, `BulkCopyTimeout`, `SqlBulkCopyOptions`) |
 | PostgreSQL | `NpgsqlBulkInsertOrUpdateOptions` | `ConflictDoNothing`, `TempTableOptions` |
-| MySQL | `MySqlBulkInsertOrUpdateOptions` | `CommandTimeout`, `MaxParametersPerStatement` (fill of the staging table) |
+| MySQL | `MySqlBulkInsertOrUpdateOptions` | `CommandTimeout`, `MaxParametersPerStatement` (fill of the staging table), `TempTableOptions` (`TableNameProvider`: name of the staging table) |
 | SQLite | `SqliteBulkInsertOrUpdateOptions` | `AutoIncrementBehavior` |
 
 ## Examples

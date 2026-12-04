@@ -46,7 +46,7 @@ which exposes `PropertiesToUpdate`, `KeyProperties`, `TableNameProvider`, obsole
 |----------|--------------|--------------------------|
 | SQL Server | `SqlServerBulkUpdateOptions` | `MergeTableHints`, `TempTableOptions` (`BatchSize`, `EnableStreaming`, `BulkCopyTimeout`, `SqlBulkCopyOptions`) |
 | PostgreSQL | `NpgsqlBulkUpdateOptions` | `TempTableOptions` |
-| MySQL | `MySqlBulkUpdateOptions` | `CommandTimeout`, `MaxParametersPerStatement` (fill of the staging table) |
+| MySQL | `MySqlBulkUpdateOptions` | `CommandTimeout`, `MaxParametersPerStatement` (fill of the staging table), `TempTableOptions` (`TableNameProvider`: name of the staging table) |
 | SQLite | `SqliteBulkUpdateOptions` | `AutoIncrementBehavior` |
 
 ## Examples
@@ -244,8 +244,24 @@ await ctx.BulkUpdateAsync(shapes, propertiesToUpdate: s => new { s.Name, ((Circl
   rejects the staging table with error 4091; the operation throws
   `NotSupportedException` (inner `MySqlException`). Fix: `UseXaTransactions=false`,
   a `DbContext` transaction, or `xa_detach_on_prepare=OFF`.
-- **MySQL other limits:** an override table named exactly like the staging table
-  (`<model table>_<n>`) fails with error 1137, a very long name with error 1059; a
+- **MySQL staging name:** `ReusingTempTableNameProvider` names the staging table
+  `<model table>_<n>` by default. The table override (`TableNameProvider`) changes
+  only the target table. `TempTableOptions.TableNameProvider` (an
+  `ITempTableNameProvider`) of `MySqlBulkUpdateOptions` and
+  `MySqlBulkInsertOrUpdateOptions` sets the staging name, for example when the model
+  table name holds a placeholder or is too long. The copy constructors copy it. No
+  built-in provider returns a fixed name: implement `ITempTableNameProvider` with a
+  lease whose `Dispose` does nothing. A name equal to the target table or to a table
+  of the model (case-insensitive) throws `NotSupportedException` before the first
+  statement of the operation, because a
+  MySQL temporary table hides the table with the same name for the connection. Use a
+  stable name: every new name is a new prepared `INSERT` on the connection, so a new
+  name per call (GUID) can reach `max_prepared_stmt_count` (error 1461).
+- **MySQL other limits:** when the override table or a model table is named exactly
+  like the default staging table (`<model table>_<n>`, e.g. model tables `Orders` and
+  `Orders_1`), the operation throws `NotSupportedException` before its first
+  statement; fix with `TempTableOptions.TableNameProvider`. A very long name fails
+  with error 1059; a
   default expression of a staged column that references an unstaged column fails
   with error 1054. When a table with the staging name already exists on the connection
   (for example a temp table with `DropTableOnDispose = false`), the `CREATE` fails with
