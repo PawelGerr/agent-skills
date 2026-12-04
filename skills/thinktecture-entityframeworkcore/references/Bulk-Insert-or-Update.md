@@ -129,8 +129,18 @@ await ctx.BulkInsertOrUpdateAsync(products, new SqlServerBulkInsertOrUpdateOptio
 });
 ```
 
+This is the `INSERT … ON CONFLICT DO NOTHING` of the library for an in-memory
+collection: new keys are inserted, existing keys are skipped without an error, and
+the result is the number of inserted rows. The plain `BulkInsertAsync` does not skip
+existing keys. SQL Server: `MERGE` without `WHEN MATCHED`. PostgreSQL and SQLite:
+`ON CONFLICT (<keys>) DO NOTHING`, which needs a unique index or constraint on the
+key columns (PostgreSQL error 42P10 otherwise). MySQL: the `UPDATE` is skipped.
+An update set with only key columns counts as empty, so an entity that has only key
+columns (e.g. a many-to-many join entity) is inserted only. Before 10.6.0, PostgreSQL
+rejected an empty update set with error 42601; use `ConflictDoNothing` there.
+
 On PostgreSQL the dedicated `ConflictDoNothing` flag does the same via
-`ON CONFLICT … DO NOTHING`:
+`ON CONFLICT … DO NOTHING` and ignores `PropertiesToUpdate`:
 
 ```csharp
 await ctx.BulkInsertOrUpdateAsync(products, new NpgsqlBulkInsertOrUpdateOptions

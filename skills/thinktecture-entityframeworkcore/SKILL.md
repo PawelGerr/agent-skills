@@ -185,6 +185,7 @@ Source of the rows?
 │   ├─ Insert only ............... ctx.BulkInsertAsync(entities)            → references/Bulk-Insert.md
 │   ├─ Update only ............... ctx.BulkUpdateAsync(entities)            → references/Bulk-Update.md
 │   └─ Insert-or-update ......... ctx.BulkInsertOrUpdateAsync(entities)     → references/Bulk-Insert-or-Update.md
+│       └─ Skip existing keys (INSERT … ON CONFLICT DO NOTHING): PropertiesToUpdate = IEntityPropertiesProvider.Empty
 └─ The result of a LINQ query (server-side, no round-trip to the app)
     ├─ Insert .................... dbSet.BulkInsertAsync(sourceQuery, map)  → references/Bulk-Insert-from-Query.md
     └─ Update .................... dbSet.BulkUpdateAsync(sourceQuery, …)    → references/Bulk-Update-from-Query.md
@@ -206,7 +207,9 @@ Source of the rows?
   → references/DbContext-Lifetime-and-Change-Tracking.md
 - **Upsert versus update plus insert:** on SQL Server the upsert is one `MERGE`.
   A bulk update and a following bulk insert are two operations: they need a caller
-  transaction to be atomic, and the insert does not skip existing keys
+  transaction to be atomic, and the insert does not skip existing keys. To insert
+  only the new keys and skip the existing rows, use the upsert with
+  `PropertiesToUpdate = IEntityPropertiesProvider.Empty` (all providers)
   → references/Bulk-Insert-or-Update.md
 - **Bulk from query** keeps everything server-side
   (`INSERT … SELECT …` / `UPDATE … FROM …`) — use it when the source rows come
