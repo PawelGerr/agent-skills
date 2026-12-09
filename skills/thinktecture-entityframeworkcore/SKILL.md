@@ -3,7 +3,8 @@ name: thinktecture-entityframeworkcore
 description: >-
   Use when writing or reviewing C# Entity Framework Core code that uses the
   Thinktecture.EntityFrameworkCore packages — bulk insert/update/upsert (also of
-  table-per-hierarchy (TPH) inheritance with base and derived entities), bulk
+  table-per-hierarchy (TPH) inheritance with base and derived entities, and
+  returned rows of bulk update/upsert via OUTPUT or RETURNING), bulk
   insert/update from a query, temp tables, collection parameters, window
   functions (RowNumber / NTile / aggregates), table hints, nested transactions,
   truncate, multi-tenant databases, runtime schema changes, or migration helpers
@@ -156,6 +157,7 @@ Provider availability for each feature is in the matrices in §2 and §6.
 | Bulk insert (from in-memory entities) | `references/Bulk-Insert.md` |
 | Bulk update (from in-memory entities) | `references/Bulk-Update.md` |
 | Bulk insert-or-update (upsert) | `references/Bulk-Insert-or-Update.md` |
+| Return the affected rows of bulk update and upsert (projection `output`, `Task<List<TResult>>`; SQL Server also `Old` and `Action`; since 10.6.0 and 11.0.0) | `references/Bulk-Operation-Output.md` |
 | Entity inheritance: table-per-hierarchy (TPH) entities (base and derived types, discriminator) in bulk insert/update/upsert and temp tables (since 10.6.0 and 11.0.0) | `references/Entity-Inheritance.md` (overview), `references/Bulk-Insert.md` (rules), `references/Bulk-Update.md`, `references/Bulk-Insert-or-Update.md`, `references/Temp-Tables.md` |
 | Bulk **insert from a query** | `references/Bulk-Insert-from-Query.md` |
 | Bulk **update from a query** | `references/Bulk-Update-from-Query.md` |
@@ -197,6 +199,14 @@ Source of the rows?
   written from the model and never updated; select members of derived types
   through a cast (`s => ((Circle)s).Radius`).
   TPT and TPC are not supported → references/Entity-Inheritance.md
+- **The rows are needed back** (generated ids, computed columns, `rowversion`;
+  SQL Server also the old values and the action): pass a projection to
+  `ctx.BulkUpdateAsync(entities, options, row => new { row.New.Id, … })` or
+  `ctx.BulkInsertOrUpdateAsync(entities, options, row => …)` (all providers; one
+  result per affected row, order undefined, no correlation to the input, so
+  project the match key). `BulkInsertAsync` returns no rows: use the insert-only
+  upsert (`PropertiesToUpdate = IEntityPropertiesProvider.Empty`) with output
+  → references/Bulk-Operation-Output.md
 - **Bulk from data** (`SqlBulkCopy` / COPY / batched INSERT; MySQL: multi-row
   INSERT or `MySqlBulkCopy`) is the fastest way to push a large in-memory
   collection into the database.
@@ -288,7 +298,11 @@ transaction implicitly, so `TruncateTableAsync<T>()` throws inside a transaction
 | Duplicate keys in the input of a SQL Server bulk update/upsert | `SqlException` 8672 from the `MERGE` when two entities match the same row (the row keeps its values); 2627 when two new entities have the same primary key (no row is inserted) | Deduplicate the input before the call (→ references/Bulk-Insert-or-Update.md) |
 | Library version before 10.6.0, or a prerelease version up to 10.6.0-beta05 or 11.0.0-beta03: `TempTableOptions.SqlBulkCopyOptions` without `KeepIdentity` in a SQL Server bulk update/upsert of an entity whose key is an identity column (for example an `int` key by convention, or `UseIdentityColumn()`) | Other rows or no rows are updated, without an error | Update the package (since 10.6.0 and 11.0.0 the library always adds `KeepIdentity`), or keep `SqlBulkCopyOptions.KeepIdentity` (→ references/Bulk-Update.md) |
 | SQL Server `BulkInsertIntoTempTableAsync` of an entity whose key is an identity column, with the default `SqlBulkCopyOptions.Default` | The temp table contains generated key values instead of the values of the entities, without an error; a join by the key matches other rows or no rows | Set `SqlBulkCopyOptions = SqlBulkCopyOptions.KeepIdentity` on `SqlServerTempTableBulkInsertOptions` (→ references/Temp-Tables.md) |
-| Reading generated ids from the entities after a bulk insert or upsert | The ids keep their old value; the operations return only a row count | Query the rows again by another key, or generate the keys on the client (for example `Guid`) |
+| Reading generated ids from the entities after a bulk insert, update or upsert | The ids keep their old value; the operations never write values back into the entities | Bulk update and upsert: use the overload with a projection `output`, e.g. `row => new { row.New.Id, row.New.Name }`, and match the results to the input by the match key; bulk insert: use the insert-only upsert with `output`, query the rows again by another key, or generate the keys on the client (for example `Guid`) (→ references/Bulk-Operation-Output.md) |
+| MySQL upsert with `output` whose key column is store-generated (AUTO_INCREMENT) or is not in the insert list | `NotSupportedException` ("MySQL cannot return the rows of an upsert whose key column … is generated by the database (AUTO_INCREMENT) or is not inserted, …") before the first statement | Match on a key that the upsert inserts and that the database does not generate (`KeyProperties`, e.g. a unique name); the result then contains the generated id. Otherwise call the overload without `output` (→ references/Bulk-Operation-Output.md) |
+| Whole-entity projection of an output overload (`row => row.New`, `row => row`, `row => Map(row)`) for an entity with a complex property or an owned type in the same table | `NotSupportedException` before the first statement | Select scalar properties (`row => new { row.New.Id, … }`); members of complex properties and owned types cannot be selected. Separately mapped owned types, shadow properties and navigations are never loaded (→ references/Bulk-Operation-Output.md) |
+| Whole-entity projection of an output overload for an abstract TPH `T`, and a returned row whose discriminator belongs to no concrete type of the hierarchy of `T` (NULL, sibling type) | `InvalidOperationException` ("… is abstract, so no entity can be created for the row.") **after the write** | Project members instead of the whole entity (no discriminator is read), or use a concrete `T`; a concrete `T` gets an entity of type `T` for such a row (→ references/Bulk-Operation-Output.md, references/Entity-Inheritance.md) |
+| Projection of an output overload that uses the `DbContext` | SQL Server, PostgreSQL, MySQL: `InvalidOperationException` of the concurrency detector (thread safety checks enabled); with the checks disabled the data reader of the statement is still open on the connection; SQLite: the reader of the executor's command is open (not tested) | Return plain values from the projection and use the context after the call (→ references/Bulk-Operation-Output.md) |
 | Separately mapped owned type with a shadow key (the default mapping) and a detached owner in a bulk insert | When several owned navigations use the CLR type of the owned type: `InvalidOperationException` ("The entity type '…' uses a shared type and the supplied entity is currently not being tracked. …") | Track the owner in every case: `ctx.Add` the owner before the call; afterwards `ChangeTracker.Clear()` or dispose the context, because the owner stays `Added` (→ references/DbContext-Lifetime-and-Change-Tracking.md) |
 | Tracked copies of rows that a bulk operation changed | Stale values; a later `SaveChanges` writes the modified properties of the tracked copy over the bulk change, or "another instance with the same key value is already being tracked" on attach | `AsNoTracking()` for the read, or `ChangeTracker.Clear()` after the bulk write (→ references/DbContext-Lifetime-and-Change-Tracking.md) |
 | Values of a nullable shadow property that were not set through `ctx.Entry(entity)` of the `DbContext` that runs the operation | NULL is written without an error | Set the values with `ctx.Entry(entity).Property(name).CurrentValue` before the call |
@@ -330,6 +344,7 @@ transaction implicitly, so `TruncateTableAsync<T>()` throws inside a transaction
 |---------|:---:|:---:|:---:|:---:|
 | Bulk Insert / Update / Upsert | ✔ | ✔ | ✔ | ✔ |
 | Bulk Insert / Update from Query | ✔ | ✔ | ✔ | ✔ |
+| Return the affected rows of bulk update / upsert (`output`) | ✔ | ✔ | ✔ ³ | ✔ |
 | TPH inheritance in entity-based bulk operations and temp tables | ✔ | ✔ | ✔ | ✔ |
 | Temp Tables | ✔ | ✔ | ✔ | ✔ |
 | Collection Parameters | ✔ | ✔ | ✔ | — |
@@ -346,6 +361,10 @@ transaction implicitly, so `TruncateTableAsync<T>()` throws inside a transaction
 footnote for details.
 
 ² MySQL has no schemas; see footnote ⁴ in §2.
+
+³ MySQL reads the rows with an extra `SELECT … FOR SHARE OF d` in the same
+transaction; not for an upsert whose key column is store-generated or not
+inserted.
 
 For current documentation snippets you can also use the **Context7
 MCP** server with library id `/pawelgerr/thinktecture.entityframeworkcore`.

@@ -174,6 +174,22 @@ sealed class ArchiveTables : IBulkOperationTableNameProvider
 await ctx.BulkUpdateAsync(products, new SqliteBulkUpdateOptions { TableNameProvider = new ArchiveTables() }); // owned types: SQLite only
 ```
 
+### Return the affected rows
+
+```csharp
+// PostgreSQL: NpgsqlBulkUpdateOptions, MySQL: MySqlBulkUpdateOptions, SQLite: SqliteBulkUpdateOptions
+IBulkUpdateOptions options = new SqlServerBulkUpdateOptions();
+
+// Task<List<TResult>>: one result per updated row, only the read columns are returned
+var updated = await ctx.BulkUpdateAsync(customers, options, row => new { row.New.Id, row.New.FirstName });
+```
+
+All four providers. The options are required. On SQL Server, options typed as
+`SqlServerBulkUpdateOptions` select an overload whose row also has `Old` (never
+`null` in a bulk update) and `Action`. Order undefined, no correlation to the input
+entities (project the match key), the projection must not use the `DbContext`.
+Generated SQL, rules and limits: `Bulk-Operation-Output.md`.
+
 ### Table-per-hierarchy (TPH) entities
 
 Overview of all operations with inheritance: `Entity-Inheritance.md`.

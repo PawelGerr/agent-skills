@@ -178,8 +178,9 @@ await ctx.BulkInsertAsync(shapes, s => new { s.Id, s.Name, ((Circle)s).Radius,
 - **SQL Server identity column:** with the default `SqlBulkCopyOptions.Default`, SQL
   Server generates the value of an identity column and ignores the value of the
   entity; `SqlBulkCopyOptions.KeepIdentity` writes the value of the entity. The bulk
-  operations return the number of rows and do not set generated values on the
-  entities.
+  insert returns the number of rows and does not set generated values on the
+  entities. Bulk update and upsert return the number of affected rows, or the
+  affected rows with a projection `output` (`Bulk-Operation-Output.md`).
 - Complex types (`ComplexProperty`, class or struct, nested allowed), also
   nullable (optional) ones, are written like `SaveChanges`: a `null` value writes
   NULL into every member column, and the discriminator column of

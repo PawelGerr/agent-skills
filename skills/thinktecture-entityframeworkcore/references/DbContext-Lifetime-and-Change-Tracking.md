@@ -1,8 +1,10 @@
 # DbContext Lifetime and Change Tracking
 
 The bulk operations, the temp tables and the *from-query* operations write to the
-database directly and return only the number of affected rows. This page describes
-how they interact with the change tracker of EF Core and how to manage the lifetime
+database directly and return the number of affected rows (bulk update and upsert:
+or the affected rows with a projection `output`, see `Bulk-Operation-Output.md`;
+the returned entities are not tracked). This page describes
+how these operations interact with the change tracker of EF Core and how to manage the lifetime
 of the `DbContext`.
 
 ## Rules

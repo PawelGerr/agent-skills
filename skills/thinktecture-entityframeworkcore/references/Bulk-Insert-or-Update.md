@@ -163,6 +163,27 @@ supported, see the notes below), so `ForRootEntity` covers the table override.
 `IBulkOperationTableNameProvider.Create(getTableName)` and a custom
 `IBulkOperationTableNameProvider` work as well; they are called for the root entity type.
 
+### Return the affected rows
+
+```csharp
+// PostgreSQL: NpgsqlBulkInsertOrUpdateOptions, MySQL: MySqlBulkInsertOrUpdateOptions, SQLite: SqliteBulkInsertOrUpdateOptions
+IBulkInsertOrUpdateOptions options = new SqlServerBulkInsertOrUpdateOptions();
+
+// Task<List<TResult>>: one result per inserted or updated row
+var upserted = await ctx.BulkInsertOrUpdateAsync(customers, options, row => new { row.New.Id, row.New.FirstName });
+
+// SQL Server overload (options typed as SqlServerBulkInsertOrUpdateOptions): Old is null for an inserted row
+var merged = await ctx.BulkInsertOrUpdateAsync(customers, new SqlServerBulkInsertOrUpdateOptions(),
+                                               row => new { row.New.Id, OldName = row.Old == null ? null : row.Old.FirstName, row.Action });
+```
+
+All four providers. An insert-only upsert (`PropertiesToUpdate =
+IEntityPropertiesProvider.Empty`, PostgreSQL `ConflictDoNothing`) returns only the
+inserted rows. MySQL: every key column of an upsert with output must be inserted and
+must not be AUTO_INCREMENT, otherwise `NotSupportedException` before the first
+statement; match on another key (`KeyProperties`) to get generated ids back.
+Generated SQL, rules and limits: `Bulk-Operation-Output.md`.
+
 ### Table-per-hierarchy (TPH) entities
 
 Overview of all operations with inheritance: `Entity-Inheritance.md`.
@@ -303,7 +324,7 @@ await ctx.BulkInsertOrUpdateAsync(shapes,
     changes the target. The bulk update runs the same `MERGE` without the insert branch.
   - The return value is the row count of the `MERGE`: updated rows plus inserted rows.
     Generated values (for example identity values) are not written back into the
-    entities.
+    entities. The output overloads return them (`Bulk-Operation-Output.md`).
   - `HOLDLOCK` is the default table hint: `MergeTableHints` already contains it, so add
     only other hints. `new SqlServerBulkInsertOrUpdateOptions(holdLockDuringMerge: false)`
     or `MergeTableHints.Remove(SqlServerTableHintLimited.HoldLock)` removes it. Options of

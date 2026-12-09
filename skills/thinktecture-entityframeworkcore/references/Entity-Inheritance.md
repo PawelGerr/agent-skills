@@ -121,6 +121,12 @@ await ctx.BulkInsertIntoTempTableAsync(shapes, emptyTempTable);
   update and upsert write the inlined owned types; temp tables do not support owned
   types. An owned type declared on a derived type throws `NotSupportedException`
   before the first statement on all providers.
+- Returned rows (`BulkUpdateAsync`/`BulkInsertOrUpdateAsync` with `output`,
+  `Bulk-Operation-Output.md`): a member projection (`row => row.New.Name`) reads no
+  discriminator; a whole entity (`row => row.New`, a cast `((Circle)row.New).Radius`)
+  also returns the discriminator, which selects the type of each entity. A
+  discriminator of no concrete type of the hierarchy of `T` (e.g. a sibling row)
+  creates `T`; an abstract `T` throws `InvalidOperationException` after the write.
 - A shadow property other than the discriminator is read through `ctx.Entry(entity)`
   (`DbContext-Lifetime-and-Change-Tracking.md`).
 - A TPH root type that is not mapped to a table throws `InvalidOperationException`
