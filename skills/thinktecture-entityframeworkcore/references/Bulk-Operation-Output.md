@@ -140,7 +140,9 @@ When no column is left to update, the `UPDATE` and the first `SELECT` are skippe
   `row => Map(row)`) loads **all** columns, because the library cannot look into
   called code.
 - **No member** (`_ => 1`): still one result per row; the first primary key column
-  is returned (SQL Server overload: only `$action`).
+  is returned (keyless entity type: the first mapped property; a shadow key is read
+  and discarded). This includes the provider-independent overload on SQL Server; the
+  SQL Server-specific overloads (`SqlServerMergeOutput<T>`) return only `$action`.
 - **Allowed members:** only scalar properties mapped to a column of the table. A
   navigation or another member throws `NotSupportedException` ("'…' is not a scalar
   property of the entity '…' that is mapped to a column of table '…'. Only such
@@ -222,8 +224,11 @@ When no column is left to update, the `UPDATE` and the first `SELECT` are skippe
   `innodb_autoinc_lock_mode = 2`. Fix: match on another key that the upsert inserts
   (`KeyProperties`, e.g. a unique name); the result then contains the generated id.
   Bulk update has no such limit.
-- A `BEFORE INSERT` trigger that changes a key column hides the inserted row from the
-  second `SELECT`.
+- A `BEFORE INSERT` or `BEFORE UPDATE` trigger that changes a key column hides the
+  written row from the `SELECT` after the write.
+- `FOR SHARE OF` needs MySQL 8.0.1 or newer. MariaDB supports only
+  `LOCK IN SHARE MODE`, so the output overloads fail there with a syntax error (MariaDB
+  is not tested).
 
 ```csharp
 var options = new MySqlBulkInsertOrUpdateOptions
@@ -254,7 +259,11 @@ var result = await ctx.BulkInsertOrUpdateAsync(products, options, row => new { r
 The returned row is not guaranteed to be the final row: SQL Server `OUTPUT` is taken
 before `AFTER` triggers and does not reflect `INSTEAD OF` triggers; PostgreSQL
 `RETURNING` contains only `BEFORE`-trigger changes; SQLite `RETURNING` does not
-reflect `AFTER` triggers; the MySQL `SELECT` reads the final row (not tested).
+reflect `AFTER` triggers; the MySQL `SELECT` reads the final row (not tested). A SQL
+Server trigger that returns a result set (server option
+`disallow results from triggers` = 0) sends it before the `SELECT` from
+`@MergeOutput`, so reading fails or maps the values of the trigger result set, after
+the write (not tested).
 
 ## Duplicate keys in the input
 
@@ -287,4 +296,6 @@ transaction on every provider.
   overload throws `NotSupportedException` ("The registered '…' of type '…' cannot
   return the rows of a bulk update." / "… bulk insert-or-update.") from the default
   interface method; implement `BulkUpdateAsync<T, TResult>` /
-  `BulkInsertOrUpdateAsync<T, TResult>`.
+  `BulkInsertOrUpdateAsync<T, TResult>`. The SQL Server-specific overloads
+  (`SqlServerMergeOutput<T>`) resolve `SqlServerBulkOperationExecutor` directly, so a
+  replaced or decorated executor is not used by them.

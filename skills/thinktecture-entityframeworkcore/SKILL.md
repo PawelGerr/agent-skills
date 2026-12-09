@@ -4,7 +4,8 @@ description: >-
   Use when writing or reviewing C# Entity Framework Core code that uses the
   Thinktecture.EntityFrameworkCore packages — bulk insert/update/upsert (also of
   table-per-hierarchy (TPH) inheritance with base and derived entities, and
-  returned rows of bulk update/upsert via OUTPUT or RETURNING), bulk
+  returned rows of bulk update/upsert via OUTPUT, RETURNING or a SELECT
+  (MySQL)), bulk
   insert/update from a query, temp tables, collection parameters, window
   functions (RowNumber / NTile / aggregates), table hints, nested transactions,
   truncate, multi-tenant databases, runtime schema changes, or migration helpers
