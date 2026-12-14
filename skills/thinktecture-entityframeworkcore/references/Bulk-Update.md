@@ -186,8 +186,9 @@ var updated = await ctx.BulkUpdateAsync(customers, options, row => new { row.New
 
 All four providers. The options are required. On SQL Server, options typed as
 `SqlServerBulkUpdateOptions` select an overload whose row also has `Old` (never
-`null` in a bulk update) and `Action`. Order undefined, no correlation to the input
-entities (project the match key), the projection must not use the `DbContext`.
+`null` in a bulk update) and `Action`. Order undefined; `row.RowNumber` is the zero-based
+position of the input entity. The projection must not use the `DbContext`. SQL Server:
+the model must declare the triggers of the table (`HasTrigger`), otherwise error 334.
 Generated SQL, rules and limits: `Bulk-Operation-Output.md`.
 
 ### Table-per-hierarchy (TPH) entities

@@ -182,6 +182,10 @@ IEntityPropertiesProvider.Empty`, PostgreSQL `ConflictDoNothing`) returns only t
 inserted rows. MySQL: every key column of an upsert with output must be inserted and
 must not be AUTO_INCREMENT, otherwise `NotSupportedException` before the first
 statement; match on another key (`KeyProperties`) to get generated ids back.
+`row.RowNumber` is the zero-based position of the input entity, e.g. to assign generated
+ids; on PostgreSQL and MySQL the upsert key must then be inserted and not nullable. SQL
+Server: the model must declare the triggers of the table (`HasTrigger`), otherwise error
+334.
 Generated SQL, rules and limits: `Bulk-Operation-Output.md`.
 
 ### Table-per-hierarchy (TPH) entities
