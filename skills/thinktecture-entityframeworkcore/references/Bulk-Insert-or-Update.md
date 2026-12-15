@@ -210,6 +210,9 @@ await ctx.BulkInsertOrUpdateAsync(shapes,
 
 ## Notes & pitfalls
 
+- **PostgreSQL system columns** (`xmin` through `[Timestamp] uint`/`IsRowVersion()`, `tableoid`)
+  are not written and are not used as a concurrency token: an entity with an outdated
+  value overwrites the row without an exception. Use `SaveChanges` for the check.
 - **Enable the feature** (`AddBulkOperationSupport()`), or the method throws at
   runtime.
 - The **match key** decides insert vs. update: `propertiesToMatchOn` on the

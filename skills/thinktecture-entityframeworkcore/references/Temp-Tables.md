@@ -172,6 +172,11 @@ List<Shape> loaded = await tempTable.Query.ToListAsync(); // a Circle and a Rect
 
 ## Notes & pitfalls
 
+- **PostgreSQL system columns** (`xmin` through `[Timestamp] uint`/`IsRowVersion()`, `tableoid`):
+  `.Query` returns the system columns of the temp table, not the values of the
+  inserted entities. A join or a comparison on such a property gives a wrong result
+  without an exception. Store the original value in an ordinary column of a separate
+  temp-table entity.
 - Complex types (`ComplexProperty`, class or struct, nested allowed) in the row
   type are flattened into one column per member, with the configured column names
   (EF Core default `Complex_Member`, or `HasColumnName`). `.Query` reads them back.

@@ -209,6 +209,11 @@ await ctx.BulkUpdateAsync(shapes, propertiesToUpdate: s => new { s.Name, ((Circl
 
 ## Notes & pitfalls
 
+- **PostgreSQL system columns** (`xmin` through `[Timestamp] uint`/`IsRowVersion()`, `tableoid`)
+  are not written and are not used as a concurrency token: an entity with an outdated
+  value overwrites the row without an exception. Use `SaveChanges` for the check.
+  A system column in `KeyProperties` throws `NotSupportedException` before the first
+  statement.
 - **Enable the feature** (`AddBulkOperationSupport()`), or the method throws at
   runtime.
 - The **match key** is `propertiesToMatchOn` on the convenience overload, and
