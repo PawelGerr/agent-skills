@@ -335,8 +335,8 @@ await ctx.BulkInsertOrUpdateAsync(shapes,
   - `HOLDLOCK` is the default table hint: `MergeTableHints` already contains it, so add
     only other hints. `new SqlServerBulkInsertOrUpdateOptions(holdLockDuringMerge: false)`
     or `MergeTableHints.Remove(SqlServerTableHintLimited.HoldLock)` removes it. Options of
-    another type that are passed to the SQL Server upsert are converted without
-    `HOLDLOCK`. Adding `HoldLock` again emits the hint twice; SQL Server accepts it, but
+    another type that are passed to the SQL Server upsert are converted with `HOLDLOCK`,
+    as for the bulk update; version 10.x converts them for the upsert without it. Adding `HoldLock` again emits the hint twice; SQL Server accepts it, but
     the entry is not needed.
   - Identity key: with the default column lists the `MERGE` throws `SqlException`
     "Cannot insert explicit value for identity column in table '…' when IDENTITY_INSERT

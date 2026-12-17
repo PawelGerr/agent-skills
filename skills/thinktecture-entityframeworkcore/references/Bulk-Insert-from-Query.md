@@ -162,7 +162,7 @@ await ctx.Set<Product>().BulkInsertAsync(
   (`ids!.Contains(5)`) throws `InvalidOperationException`.
 - Arithmetic / method-call expressions are translated to SQL by EF Core.
 
-### Complex types (since 10.6.0)
+### Complex types (since 10.6.0 and 11.0.0)
 
 The target selector can go through complex properties (`ComplexProperty`, class or
 struct, nested allowed), or it can name a whole complex property:

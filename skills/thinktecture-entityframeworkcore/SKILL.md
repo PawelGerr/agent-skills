@@ -226,7 +226,7 @@ Source of the rows?
   → references/Bulk-Insert-or-Update.md
 - **Bulk from query** keeps everything server-side
   (`INSERT … SELECT …` / `UPDATE … FROM …`) — use it when the source rows come
-  from the database itself; no data travels to the app and back. Since 10.6.0 the
+  from the database itself; no data travels to the app and back. Since 10.6.0 and 11.0.0 the
   target selector of `Set`/`Map` can go through complex properties
   (`e => e.Complex.Member`) or name a whole complex property (`e => e.Complex`),
   also a nullable complex property (a `null` value writes NULL into every member
